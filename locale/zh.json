@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenCode 路由",
+    "description": "OpenCode Go 的账号池 + 配额容灾 + 缓存感知会话路由：吐字前切换订阅、为一个路由 id 保温，并在设置页给出额度、命中率、吞吐与估算成本。",
+    "detail": "docs/DETAIL.md"
+  }
+}

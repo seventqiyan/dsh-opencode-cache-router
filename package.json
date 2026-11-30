@@ -1,0 +1,67 @@
+{
+  "name": "dsh-opencode-cache-router",
+  "version": "0.2.0",
+  "private": true,
+  "description": "OpenCode Go account pool, quota failover and cache-aware routing for DeepSeek Harness",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/seventqiyan/dsh-opencode-cache-router.git"
+  },
+  "homepage": "https://github.com/seventqiyan/dsh-opencode-cache-router#readme",
+  "bugs": {
+    "url": "https://github.com/seventqiyan/dsh-opencode-cache-router/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "cordis",
+    "plugin",
+    "opencode",
+    "prompt-cache",
+    "routing",
+    "failover"
+  ],
+  "author": "seventqiyan",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "lib",
+    "scripts",
+    "docs",
+    "examples",
+    "test",
+    "locale/*.json",
+    "icon.svg"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.5 <0.3.0",
+    "node": ">=20"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-settings"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "node --check index.js && node --check client.js && node --check lib/config.js && node --check lib/decision.js && node --check lib/state.js && node --check lib/metrics.js && node --check lib/conflicts.js && node --check lib/status.js && node --check lib/http.js && node --check lib/accounts.js && node --check lib/usage.js && node --check lib/failover.js && node --check lib/prefix.js && node --check lib/pool.js && node --check lib/cost.js && node --check lib/catalog.js && node --check lib/account-state.js && node --check lib/report.js && node --check scripts/live-check.mjs",
+    "live": "node scripts/live-check.mjs"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,1847 @@
+/**
+ * dsh-opencode-cache-router — Client half.
+ *
+ * All visuals are inline style objects on theme tokens: no injected <style>,
+ * no class names, so nothing can be dropped by a sanitizer or a stylesheet race.
+ * The whole render is wrapped in a guarded function: if anything throws, the
+ * section shows one readable line instead of blanking the Settings panel.
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-opencode-cache-router',
+  factory(require) {
+    const React = require('react')
+    const h = React.createElement
+
+    const NS = 'opencode-cache-router'
+    const STATUS_PATH = '/opencode-cache-router/status'
+    const REFRESH_MS = 5000
+
+    // theme tokens
+    const T = {
+      text: 'var(--dsw-alias-label-primary)',
+      muted: 'var(--dsw-alias-label-secondary)',
+      border: 'var(--dsw-alias-border-l1)',
+      border2: 'var(--dsw-alias-border-l2)',
+      layer1: 'var(--dsw-alias-bg-layer-1)',
+      layer2: 'var(--dsw-alias-bg-layer-2)',
+      base: 'var(--dsw-alias-bg-base)',
+      brand: 'var(--dsw-alias-brand-primary)',
+      ok: 'var(--dsw-alias-state-success-primary)',
+      warn: 'var(--dsw-alias-state-warn-primary)',
+      error: 'var(--dsw-alias-state-error-primary)',
+      idle: 'var(--dsw-alias-state-idle-primary)',
+    }
+
+    const S = {
+      root: {
+        minHeight: '360px',
+        maxWidth: '880px',
+        margin: '0 auto',
+        padding: '16px 22px 32px',
+        boxSizing: 'border-box',
+        color: T.text,
+        fontSize: '13px',
+        lineHeight: 1.5,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '12px',
+      },
+      head: { display: 'flex', alignItems: 'flex-start', gap: '12px' },
+      title: { fontSize: '18px', fontWeight: 600, margin: 0, letterSpacing: '-0.01em' },
+      sub: { color: T.muted, fontSize: '13px', marginTop: '2px' },
+      pills: { display: 'flex', gap: '6px', flexWrap: 'nowrap', flex: '0 0 auto', justifyContent: 'flex-end' },
+      pill: {
+        display: 'inline-flex', alignItems: 'center', gap: '6px', height: '24px', padding: '0 10px',
+        borderRadius: '999px', border: `1px solid ${T.border}`, background: T.layer1,
+        color: T.muted, fontSize: '12px', whiteSpace: 'nowrap',
+      },
+      dot: { width: '6px', height: '6px', borderRadius: '50%', background: T.ok, flex: 'none', display: 'inline-block' },
+      card: {
+        background: T.layer1, border: `1px solid ${T.border}`, borderRadius: '12px',
+        padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '12px',
+      },
+      cardHead: { display: 'flex', alignItems: 'center', gap: '10px', minHeight: '22px' },
+      cardTitle: { fontSize: '14px', fontWeight: 600 },
+      cardSub: { fontSize: '12px', color: T.muted },
+      actions: { marginLeft: 'auto', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' },
+      btn: {
+        height: '28px', padding: '0 11px', borderRadius: '7px', border: `1px solid ${T.border2}`,
+        background: 'transparent', color: T.text, fontSize: '12px', fontFamily: 'inherit',
+        cursor: 'pointer', whiteSpace: 'nowrap',
+      },
+      btnPrimary: {
+        height: '28px', padding: '0 11px', borderRadius: '7px', border: '1px solid transparent',
+        background: T.brand, color: '#fff', fontSize: '12px', fontFamily: 'inherit',
+        cursor: 'pointer', whiteSpace: 'nowrap',
+      },
+      btnGhost: {
+        height: '28px', padding: '0 8px', borderRadius: '7px', border: '1px solid transparent',
+        background: 'transparent', color: T.muted, fontSize: '12px', fontFamily: 'inherit', cursor: 'pointer',
+      },
+      grid2: { display: 'grid', gap: '10px 14px', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+      field: { display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 },
+      label: { fontSize: '11px', color: T.muted },
+      hint: { fontSize: '11px', color: T.muted, opacity: 0.85 },
+      input: {
+        height: '28px', padding: '0 8px', borderRadius: '7px', border: `1px solid ${T.border2}`,
+        background: T.base, color: T.text, fontSize: '12px', fontFamily: 'inherit',
+        width: '100%', boxSizing: 'border-box',
+      },
+      switchRow: { display: 'flex', alignItems: 'center', gap: '8px', height: '28px' },
+      switchTrack: {
+        position: 'relative', display: 'inline-flex', width: '36px', height: '20px',
+        borderRadius: '999px', background: T.layer2, border: `1px solid ${T.border2}`,
+        boxSizing: 'border-box', transition: 'background .15s, border-color .15s', flex: 'none',
+      },
+      switchInput: { position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, cursor: 'pointer' },
+      switchKnob: {
+        position: 'absolute', top: '2px', left: '2px', width: '14px', height: '14px',
+        borderRadius: '50%', background: T.muted, boxShadow: '0 1px 2px rgba(0,0,0,.25)',
+        transition: 'transform .15s, background .15s',
+      },
+      account: {
+        border: `1px solid ${T.border}`, borderRadius: '10px', padding: '10px 12px',
+        display: 'flex', flexDirection: 'column', gap: '10px', background: T.base,
+      },
+      accountTop: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' },
+      avatar: {
+        width: '28px', height: '28px', borderRadius: '8px', background: T.layer2,
+        border: `1px solid ${T.border}`, display: 'flex', alignItems: 'center',
+        justifyContent: 'center', fontSize: '12px', fontWeight: 600, flex: 'none',
+      },
+      accountName: { fontSize: '13px', fontWeight: 600 },
+      accountMeta: { fontSize: '11px', color: T.muted },
+      quotas: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px 18px' },
+      qTop: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '11px', color: T.muted, marginBottom: '4px' },
+      track: { height: '6px', borderRadius: '999px', background: T.layer2, border: `1px solid ${T.border}`, overflow: 'hidden', boxSizing: 'border-box' },
+      fill: { height: '100%', borderRadius: '999px', background: T.brand },
+      stats: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(108px, 1fr))', gap: '10px' },
+      stat: { padding: '10px 12px', borderRadius: '10px', background: T.layer2, border: `1px solid ${T.border}`, minWidth: 0 },
+      statValue: { display: 'block', fontSize: '22px', fontWeight: 600, letterSpacing: '-0.02em', lineHeight: 1.2 },
+      statLabel: { display: 'block', fontSize: '11px', color: T.muted, marginTop: '1px' },
+      th: {
+        textAlign: 'left', padding: '8px', fontSize: '11px', fontWeight: 500, color: T.muted,
+        borderBottom: `1px solid ${T.border}`, whiteSpace: 'nowrap', background: T.layer1,
+        position: 'sticky', top: 0,
+      },
+      td: {
+        padding: '8px', borderBottom: `1px solid ${T.border}`, whiteSpace: 'nowrap',
+        fontVariantNumeric: 'tabular-nums', verticalAlign: 'middle',
+      },
+      mono: { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace', fontSize: '11.5px' },
+      tableWrap: { overflow: 'auto', maxHeight: '320px', border: `1px solid ${T.border}`, borderRadius: '8px' },
+      table: { width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: '12px' },
+      seg: { display: 'inline-flex', padding: '2px', gap: '2px', background: T.layer2, border: `1px solid ${T.border}`, borderRadius: '8px' },
+      segOn: {
+        height: '22px', padding: '0 10px', border: 0, borderRadius: '6px',
+        background: T.layer1, color: T.text, fontSize: '12px', fontFamily: 'inherit',
+        cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,.08)',
+      },
+      segOff: {
+        height: '22px', padding: '0 10px', border: 0, borderRadius: '6px',
+        background: 'transparent', color: T.muted, fontSize: '12px', fontFamily: 'inherit', cursor: 'pointer',
+      },
+      bannerWarn: {
+        padding: '10px 12px', borderRadius: '10px', fontSize: '12px',
+        border: `1px solid ${T.warn}`, color: T.warn,
+      },
+      bannerErr: {
+        padding: '10px 12px', borderRadius: '10px', fontSize: '12px',
+        border: `1px solid ${T.error}`, color: T.error,
+      },
+      empty: {
+        display: 'flex', flexDirection: 'column', gap: '6px', padding: '14px',
+        border: `1px dashed ${T.border2}`, borderRadius: '10px', color: T.muted, fontSize: '12px',
+      },
+      details: { borderTop: `1px solid ${T.border}`, paddingTop: '10px', marginTop: '2px' },
+      summary: { fontSize: '12px', fontWeight: 600, cursor: 'pointer', color: T.muted },
+      foot: { display: 'flex', flexWrap: 'wrap', gap: '12px', color: T.muted, fontSize: '11px', paddingTop: '2px' },
+      row: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' },
+      tag: {
+        display: 'inline-flex', alignItems: 'center', height: '18px', padding: '0 7px',
+        borderRadius: '999px', fontSize: '10.5px', border: `1px solid ${T.border2}`, color: T.muted,
+      },
+    }
+
+    const DICT = {
+      en: {
+        nav: 'OpenCode routing', title: 'OpenCode routing',
+        subtitle: 'Picks the account, keeps the prompt cache warm, and fails over before the first token.',
+        mode: 'Mode', modeEnabled: 'Routing on', modeObserve: 'Observe only', modeDryRun: 'Dry run',
+        modeLabel: 'Take over the header',
+        modeHintShort: 'On: really rewrites the header. Off: observe only. Dry run stays in Configuration.',
+        modeOptEnabled: 'Take over (on)',
+        modeOptObserve: 'Observe only (no write)',
+        modeOptDryRun: 'Dry run (decide, no write)',
+        modelVisibility: 'Visible models',
+        modelHint: 'Checked models show up in the model picker; unchecked ones are hidden from it.',
+        modelSearch: 'Filter by id or name…',
+        modelAll: 'All',
+        modelNone: 'None',
+        modelApply: 'Apply visibility', applying: 'Applying…', applied: 'Applied',
+        keyReady: 'Key stored — paste a new one to replace it.',
+        keyMissing: 'No key yet — paste it and hit Save key.',
+        keyStored: 'configured · paste to replace',
+        rollingShort: '5h', weeklyShort: 'wk', monthlyShort: 'mo',
+        zoneStatus: 'Status',
+        zoneConfig: 'Settings',
+        enabledLabel: 'Enabled', disabledChip: 'disabled', preferPrimary: 'Return to primary account',
+        preferPrimaryHint: 'Off by default: once traffic moved to a backup account it stays there, keeping its cache warm.',
+        duplicateWarning: 'The profile patch declares more than one llm-pi-ai row; the last one wins. Remove the duplicates.',
+        modelPickerNote: 'The picker refreshes on its next open.',
+        modelEmpty: 'Catalog not loaded yet.',
+        newModels: 'New models found',
+        addNewModels: 'Add to visible models',
+        restartNotice: 'Declared the llm-pi-ai row in your profile patch. Restart DSH once; after that these checkboxes apply immediately.',
+        accounts: 'Accounts', account: 'Account', plan: 'Plan',
+        rolling: '5h', weekly: 'Week', monthly: 'Month',
+        state: 'State', switch: 'Use', remove: 'Remove', current: 'active', autoLabel: 'auto', autoSwitch: 'Auto switch',
+        ready: 'ready', exhausted: 'spent', 'auth-blocked': 'blocked', throttled: 'throttled', 'no-key': 'no key',
+        refreshUsage: 'Refresh quota', refreshCatalog: 'Refresh catalog', addAccount: 'Add account',
+        checkedAgo: 'checked',
+        saveKey: 'Save key', keyHint: 'Stored in the DSH credential service; never shown again.',        overview: 'Overview', requests: 'Decisions', rotations: 'Rotations', creates: 'New routes', keeps: 'Reused',
+        keyRefLabel: 'Credential ref', apiKeyLabel: 'API key',
+        conflicts: 'Coexisting plugins', conflictWarn: 'Another OpenCode plugin is installed. Routing stays observe-only until it is removed or coexistence is allowed.',
+        wiringFailed: 'Host hooks did not all register, so routing is not active. Check the DSH log for "opencode-cache-router".',
+        sessions: 'Sessions', noTraffic: 'No OpenCode Go request has reached this plugin yet.',
+        noTrafficHint: 'It only touches the routes listed below. Once a request arrives, sessions, cache hit ratios and rotation history appear here.',
+        trafficHint: 'A new routing id is issued only after two cold turns; the next request reuses it.',
+        session: 'Session', route: 'Routing id', hit: 'Cache hit', ttft: 'First token', tps: 'Tokens/s',
+        rotationsCol: 'Rotations', trend: 'Recent hit ratio', lastDecision: 'Last decision',
+        usage: 'Measured usage', tokens: 'tokens', cost: 'estimated cost', calls: 'calls',
+        catalog: 'Model catalog', catalogLine: 'models known',
+        none: '—', never: 'never', reasonLabel: 'Inactive reasons',
+        error: 'Status endpoint unavailable', stale: 'Connection lost; showing the last snapshot.',
+        loading: 'Loading…', uptime: 'uptime',
+        report: 'Official usage', reportRequests: 'requests', reportTokens: 'tokens', reportCost: 'cost',
+        reportNote: 'console export', reportEmpty: 'no settled usage in this range yet',
+        configTitle: 'Configuration', groupAccounts: 'Accounts and keys', groupFailover: 'Failover and quota',
+        groupRouting: 'Cache routing', activeAccountLabel: 'Active account',
+        softLimitPct: 'Prefer switch at (%)', exhaustedPct: 'Exhausted at (%)',
+        usageRefreshMs: 'Quota refresh (s)', authCooldownMs: 'Auth block (min)', modelQuarantineMs: 'Model quarantine (min)',
+        maxStreamAttempts: 'Max attempts', fallbackProvider: 'Fallback provider', fallbackModel: 'Fallback model',
+        fallbackNone: '— none —', fallbackUnlisted: 'not in the current directory',
+        fallbackOnCapacity: 'Fall back when spent',
+        warmThresholdPct: 'Warm threshold (%)', minRotationGapMs: 'Rotation gap (s)', cacheTtlMs: 'Idle TTL (min)',
+        speedGate: 'Speed gate', slowTtftMs: 'Slow first token (ms)', slowTps: 'Slow throughput (t/s)',
+        slowStreak: 'Slow turns to rotate', prefixTracking: 'Rewritten prompt = cold', poolEnabled: 'Warm route pool',
+        poolMinHitPct: 'Pool min hit (%)', allowCoexistence: 'Allow coexistence',
+        foreignHeader: 'Foreign header', debug: 'Debug logging',
+        saveConfig: 'Save', resetConfig: 'Discard', configSaved: 'Saved and applied live.', advanced: 'Advanced',
+        renderFailed: 'This panel failed to render',
+      },
+      zh: {
+        nav: 'OpenCode 路由', title: 'OpenCode 路由',
+        subtitle: '自动选择账号、维护提示缓存命中，首字前失败会换号重试。',
+        mode: '模式', modeEnabled: '路由生效', modeObserve: '仅观测', modeDryRun: '演练',
+        modeLabel: '接管请求头',
+        modeHintShort: '开：真正接管请求头；关：只看不改。演练仍在下方配置里选。',
+        modeOptEnabled: '接管（生效）',
+        modeOptObserve: '仅观测（不改写）',
+        modeOptDryRun: '演练（算但不写）',
+        modelVisibility: '模型可见性',
+        modelHint: '勾选的模型会出现在模型选择器里，取消勾选即从选择器里隐藏。',
+        modelSearch: '按 id 或名称筛选…',
+        modelAll: '全选',
+        modelNone: '全不选',
+        modelApply: '应用可见性', applying: '应用中…', applied: '已生效',
+        keyReady: '已配置密钥 · 输入新密钥可替换',
+        keyMissing: '尚未配置密钥 · 粘贴后点保存密钥',
+        keyStored: '已配置 · 输入新值可替换',
+        rollingShort: '5h', weeklyShort: '周', monthlyShort: '月',
+        zoneStatus: '运行状态',
+        zoneConfig: '设置',
+        enabledLabel: '启用', disabledChip: '已禁用', preferPrimary: '主号恢复后回位',
+        preferPrimaryHint: '默认关闭：切到备用号后保持不动，避免换号导致缓存变冷。',
+        duplicateWarning: 'profile 补丁里有多个 llm-pi-ai 行，以最后一个为准，建议删掉多余的。',
+        modelPickerNote: '下次打开模型选择器时生效。',
+        modelEmpty: '模型目录还没加载。',
+        newModels: '发现新模型',
+        addNewModels: '加入可见列表',
+        restartNotice: '已在 profile 补丁里声明 llm-pi-ai 行：重启一次 DSH 后，这里的勾选即可即时生效。',
+        accounts: '账号', account: '账号', plan: '套餐',
+        rolling: '5 小时', weekly: '本周', monthly: '本月',
+        state: '状态', switch: '切换', remove: '删除', current: '当前', autoLabel: '自动', autoSwitch: '自动切换',
+        ready: '可用', exhausted: '额度耗尽', 'auth-blocked': '凭据失效', throttled: '被限流', 'no-key': '未配密钥',
+        refreshUsage: '刷新额度', refreshCatalog: '刷新目录', addAccount: '添加账号',
+        checkedAgo: '检查于',
+        saveKey: '保存密钥', keyHint: '存入 DSH 凭据服务，之后不再显示。',
+        overview: '概览', requests: '判定', rotations: '轮换', creates: '新建路由', keeps: '沿用',
+        keyRefLabel: '凭据引用', apiKeyLabel: 'API 密钥',
+        conflicts: '共存插件', conflictWarn: '检测到其它 OpenCode 插件；在卸载或允许共存前保持仅观测。',
+        wiringFailed: '宿主钩子未全部注册，路由未生效。请查看 DSH 日志中的 "opencode-cache-router"。',
+        sessions: '会话', noTraffic: '还没有 OpenCode Go 请求进入本插件。',
+        noTrafficHint: '它只接管下面列出的路由；请求进来后会显示会话、命中率与轮换记录。',
+        trafficHint: '连续两轮未命中才换路由 id，下一条请求复用新 id。',
+        session: '会话', route: '路由 id', hit: '命中', ttft: '首字', tps: 'Tokens/秒',
+        rotationsCol: '轮换', trend: '最近命中', lastDecision: '最近决策',
+        usage: '本机实测用量', tokens: 'tokens', cost: '估算成本', calls: '次调用',
+        catalog: '模型目录', catalogLine: '个模型',
+        none: '—', never: '从未', reasonLabel: '未动作原因',
+        error: '状态接口不可用', stale: '连接中断，显示最后一次快照。',
+        loading: '加载中…', uptime: '已运行',
+        report: '官方用量', reportRequests: '请求', reportTokens: 'tokens', reportCost: '费用',
+        reportNote: '控制台导出', reportEmpty: '该区间尚无已结算用量',
+        configTitle: '配置', groupAccounts: '账号与密钥', groupFailover: '容灾与配额',
+        groupRouting: '缓存路由', activeAccountLabel: '当前账号',
+        softLimitPct: '优先换号阈值（%）', exhaustedPct: '判定耗尽（%）',
+        usageRefreshMs: '额度刷新（秒）', authCooldownMs: '凭据失效冷却（分）', modelQuarantineMs: '单模型隔离（分）',
+        maxStreamAttempts: '最大尝试次数', fallbackProvider: '回退 provider', fallbackModel: '回退模型',
+        fallbackNone: '— 不设置 —', fallbackUnlisted: '不在当前目录中',
+        fallbackOnCapacity: '整池耗尽时回退',
+        warmThresholdPct: '命中率阈值（%）', minRotationGapMs: '最小轮换间隔（秒）', cacheTtlMs: '空闲视为冷（分）',
+        speedGate: '速度门控', slowTtftMs: '慢首字（毫秒）', slowTps: '慢吞吐（t/s）',
+        slowStreak: '连续偏慢轮数', prefixTracking: '提示词改写视为冷', poolEnabled: '热路由池',
+        poolMinHitPct: '入池最低命中（%）', allowCoexistence: '允许共存',
+        foreignHeader: '外部头部', debug: '调试日志',
+        saveConfig: '保存', resetConfig: '放弃修改', configSaved: '已保存并即时生效。', advanced: '高级',
+        renderFailed: '面板渲染失败',
+      },
+    }
+
+    const HINTS = {
+      en: {
+        accountName: 'Shown only in this console; it is not sent to the gateway.',
+        accountPlan: 'Your subscription tier; display only.',
+        accountRef: 'Credential slot name. The key itself lives in the DSH credential service.',
+        accountKey: 'Paste a new key to store it; the saved key is never shown again.',
+        active: 'Auto picks the healthiest, least-used account. A fixed choice keeps one account.',
+        autoSwitch: 'Off: keep the current account even when another has more quota left.',
+        soft: '100 = switch only when spent; lower = move early to a more idle account.',
+        ex: 'At this percentage the account counts as out of quota and is skipped.',
+        usage: 'How often the plugin re-reads the official quota.',
+        auth: 'After a credential error, this account rests for this long.',
+        quarantine: 'After failures on one model, skip only that model on that account.',
+        attempts: 'How many accounts one request may try before giving up.',
+        fbc: 'When every account is out of quota, hand the request to the fallback route.',
+        fbp: 'Provider route used for that fallback, for example deepseek-account.',
+        fbm: 'Model used for that fallback, for example deepseek-flash.',
+        mode: 'Routing on rewrites the routing header; observe and dry run only record decisions.',
+        warm: 'Hit ratio below this counts as cold. Two cold turns in a row rotate the id.',
+        gap: 'Minimum time between two rotations, to avoid thrashing the cache.',
+        ttl: 'A session idle longer than this is treated as cold on its next turn.',
+        speed: 'Also rotate a cold route that stays slow; warm routes are never rotated for speed.',
+        ttft: 'First token slower than this counts as slow.',
+        tps: 'Output throughput below this counts as slow.',
+        streak: 'How many slow turns in a row before the route is replaced.',
+        prefix: 'A rewritten system prompt or a compacted history is cold anyway, so rotate for free.',
+        pool: 'Reuse routing ids that were rotated away while still warm.',
+        poolmin: 'Only ids measured at or above this hit ratio enter the pool.',
+        coexist: 'Allow another OpenCode plugin to write the same header at the same time. Not recommended.',
+        foreign: 'When a header written by someone else is present: keep it, or take it over.',
+        debug: 'Write one line per decision to the DSH log.',
+        preferPrimary: 'Auto mode returns to the primary account once it is under the soft limit again.',
+      },
+      zh: {
+        accountName: '只在这个面板里显示，不会发给网关。',
+        accountPlan: '你的订阅档位，仅用于展示。',
+        accountRef: '凭据槽位名；密钥本身存在 DSH 凭据服务里。',
+        accountKey: '粘贴新密钥即可保存；保存后不会再显示。',
+        active: '自动会挑最健康、用得最少的号；指定后固定用某个号。',
+        autoSwitch: '关闭后即使别的号额度更多，也不主动换号。',
+        soft: '100 = 用完才换；低于 100 会提前换到更空闲的号。',
+        ex: '到了这个百分比就算该号额度用尽，直接跳过。',
+        usage: '多久重新读一次官方额度。',
+        auth: '出现凭据错误后，这个号休息多久。',
+        quarantine: '某个模型连续失败时，只在该号上跳过这个模型。',
+        attempts: '一次请求最多尝试几个号再放弃。',
+        fbc: '所有号额度都用尽时，把这条请求交给回退路由。',
+        fbp: '回退用的 provider 路由；下拉里是当前 Harness 实际可用的路由。',
+        fbm: '回退用的模型；选项按所选 provider 过滤。',
+        mode: '路由生效会真的改写路由头；仅观测/演练只记录决策。',
+        warm: '命中率低于它算“冷”，连续两轮冷才换路由 id。',
+        gap: '两次换路由 id 的最小间隔，避免把缓存抖没。',
+        ttl: '会话空闲超过这个时间，下一轮视为冷。',
+        speed: '冷路由如果持续偏慢，也换一个后端；热路由绝不因速度被换。',
+        ttft: '首字超过这个时间算“偏慢”。',
+        tps: '输出速度低于这个值算“偏慢”。',
+        streak: '连续几轮偏慢才更换路由。',
+        prefix: '系统提示词被改写或历史被压缩时本来就冷，这时换 id 不额外付出代价。',
+        pool: '复用那些被换下时仍然热的路由 id。',
+        poolmin: '命中率不低于这个值才有资格进池。',
+        coexist: '允许其它 OpenCode 插件同时写同一个头，不推荐。',
+        foreign: '遇到别人写的路由头：保留它，还是覆盖它。',
+        debug: '每次判定往 DSH 日志写一行。',
+        preferPrimary: '自动模式下，主号额度回到阈值以下就切回主号。',
+      },
+    }
+
+    const REASONS = {
+      en: {
+        'not-target': 'not an OpenCode route', 'aux-call': 'auxiliary call', 'no-session': 'no session id',
+        observe: 'observe only', 'coexistence-guard': 'coexisting plugin', 'foreign-header': 'foreign header kept',
+        bootstrap: 'new route', 'pool-adopt': 'adopted warm route', dedupe: 'retry deduped',
+        cooldown: 'rotation gap', idle: 'session idle', warm: 'cache warm', settling: 'prefill settling',
+        'prefix-change': 'prompt rewritten', 'slow-route': 'cold and slow', 'cache-miss': 'cache cold',
+      },
+      zh: {
+        'not-target': '非 OpenCode 路由', 'aux-call': '辅助调用', 'no-session': '无会话 id',
+        observe: '仅观测', 'coexistence-guard': '共存插件让位', 'foreign-header': '保留外部头部',
+        bootstrap: '新建路由', 'pool-adopt': '复用热路由', dedupe: '重试去重',
+        cooldown: '轮换间隔', idle: '会话空闲', warm: '缓存命中', settling: '预填等待',
+        'prefix-change': '提示词已改写', 'slow-route': '冷且偏慢', 'cache-miss': '缓存未命中',
+      },
+    }
+
+    function createStatusStore() {
+      let snapshot = { data: null, error: null, loading: true, fetchedAt: null }
+      const listeners = new Set()
+      let timer = null
+      function emit() {
+        for (const listener of listeners) listener()
+      }
+      async function refresh() {
+        try {
+          const response = await fetch(STATUS_PATH, { cache: 'no-store' })
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          snapshot = { data: await response.json(), error: null, loading: false, fetchedAt: Date.now() }
+        } catch (error) {
+          snapshot = { ...snapshot, error: String(error?.message ?? error), loading: false }
+        }
+        emit()
+      }
+      async function act(body) {
+        try {
+          const response = await fetch(STATUS_PATH, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(body),
+          })
+          if (!response.ok) throw new Error(`HTTP ${response.status}`)
+          const payload = await response.json().catch(() => null)
+          snapshot = {
+            ...snapshot,
+            error: null,
+            actionError: null,
+            notice: payload?.restartRequired === true ? 'restart' : null,
+          }
+        } catch (error) {
+          snapshot = { ...snapshot, actionError: String(error?.message ?? error) }
+        }
+        await refresh()
+      }
+      return {
+        subscribe(listener) {
+          listeners.add(listener)
+          if (timer === null) {
+            void refresh()
+            timer = setInterval(() => void refresh(), REFRESH_MS)
+          }
+          return () => {
+            listeners.delete(listener)
+            if (listeners.size === 0 && timer !== null) {
+              clearInterval(timer)
+              timer = null
+            }
+          }
+        },
+        getSnapshot() {
+          return snapshot
+        },
+        refresh,
+        act,
+      }
+    }
+
+    const statusStore = createStatusStore()
+
+    function makeT(ctx) {
+      const translate = ctx.locale.bind(NS)
+      return (key) => {
+        try {
+          const value = translate(key)
+          if (typeof value === 'string' && value !== key) return value
+        } catch {
+          // Fall through.
+        }
+        return DICT.en[key] ?? DICT.zh?.[key] ?? key
+      }
+    }
+
+    function activeLocaleId(ctx) {
+      try {
+        return String(ctx.locale.getSnapshot()?.active ?? 'en').toLowerCase()
+      } catch {
+        return 'en'
+      }
+    }
+
+    function reasonText(ctx, reason) {
+      if (!reason) return '—'
+      const locale = activeLocaleId(ctx)
+      const dict = REASONS[locale] ?? REASONS.en
+      return dict[reason] ?? REASONS.en[reason] ?? reason
+    }
+
+    function useLocaleRevision(ctx) {
+      const [, bump] = React.useState(0)
+      React.useEffect(() => {
+        let dispose
+        try {
+          dispose = ctx.locale.subscribe(() => bump((value) => value + 1))
+        } catch {
+          dispose = undefined
+        }
+        return dispose
+      }, [])
+    }
+
+    function useStatus() {
+      return React.useSyncExternalStore(statusStore.subscribe, statusStore.getSnapshot)
+    }
+
+    const fmt = {
+      pct(value) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+        if (value === 0) return '0%'
+        return `${value.toFixed(value >= 10 ? 0 : 1)}%`
+      },
+      ms(value) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+        return value >= 1000 ? `${(value / 1000).toFixed(1)}s` : `${Math.round(value)}ms`
+      },
+      int(value) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+        try {
+          return value.toLocaleString()
+        } catch {
+          return String(value)
+        }
+      },
+      tps(value) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+        return value.toFixed(0)
+      },
+      usd(value) {
+        if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
+        if (value === 0) return '$0'
+        return value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`
+      },
+      ago(from, now) {
+        if (typeof from !== 'number' || !Number.isFinite(from)) return '—'
+        const seconds = Math.max(0, Math.round((now - from) / 1000))
+        if (seconds < 60) return `${seconds}s`
+        const minutes = Math.round(seconds / 60)
+        if (minutes < 60) return `${minutes}m`
+        const hours = Math.round(minutes / 60)
+        return hours < 24 ? `${hours}h` : `${Math.round(hours / 24)}d`
+      },
+      route(routeId) {
+        if (typeof routeId !== 'string' || routeId === '') return '—'
+        return routeId.length > 14 ? `${routeId.slice(0, 10)}…${routeId.slice(-3)}` : routeId
+      },
+    }
+
+    function toneColor(tone) {
+      if (tone === 'warn') return T.warn
+      if (tone === 'err') return T.error
+      if (tone === 'ok') return T.ok
+      return T.muted
+    }
+
+    function toneOfPct(pct) {
+      if (typeof pct !== 'number' || !Number.isFinite(pct)) return ''
+      if (pct >= 100) return 'err'
+      if (pct >= 90) return 'warn'
+      return ''
+    }
+
+    /**
+     * One stable colour per quota window, so the three bars read apart at a
+     * glance instead of three identical tracks.
+     *
+     * These are literal hues on purpose: the theme's only accent token is
+     * `brand-primary`, which this skin resolves to near-black, so it cannot
+     * distinguish anything. The three hues are mid-tone and legible on both the
+     * light and the dark surface, and deliberately avoid amber and red so those
+     * two stay reserved for the "running out" signal below.
+     */
+    const QUOTA_PALETTE = {
+      rolling: '#3b82f6',
+      weekly: '#10b981',
+      monthly: '#8b5cf6',
+    }
+
+    /**
+     * The window's own hue, overridden by severity: >= 90% warns and >= 100%
+     * errors, whatever window it is.
+     */
+    function quotaColor(kind, pct) {
+      const tone = toneOfPct(pct)
+      if (tone !== '') return toneColor(tone)
+      return QUOTA_PALETTE[kind] ?? T.muted
+    }
+
+    // ── primitives ────────────────────────────────────────────────────────
+    function Card({ key, title, sub, actions, children, surface }) {
+      const head = (title || actions)
+        ? h('div', { key: 'head', style: S.cardHead }, [
+          title ? h('span', { key: 'title', style: S.cardTitle }, title) : null,
+          sub ? h('span', { key: 'sub', style: S.cardSub }, sub) : null,
+          actions ? h('div', { key: 'actions', style: S.actions }, actions) : null,
+        ])
+        : null
+      return h('section', {
+        key,
+        style: surface === 'tint' ? { ...S.card, background: T.layer2 } : S.card,
+      }, [head, h('div', { key: 'body' }, children)])
+    }
+
+    function ZoneTitle({ key, title, hint }) {
+      return h('div', {
+        key,
+        style: {
+          display: 'flex', alignItems: 'baseline', gap: '10px',
+          margin: '14px 0 -2px', paddingTop: '6px', borderTop: `1px solid ${T.border}`,
+        },
+      }, [
+        h('span', {
+          key: 't',
+          style: { fontSize: '12px', fontWeight: 600, letterSpacing: '0.04em', color: T.muted, textTransform: 'uppercase' },
+        }, title),
+        hint ? h('span', { key: 'h', style: S.hint }, hint) : null,
+      ])
+    }
+
+    function Btn({ key, label, onClick, variant, disabled }) {
+      const style = variant === 'primary' ? S.btnPrimary : variant === 'ghost' ? S.btnGhost : S.btn
+      return h('button', {
+        key,
+        type: 'button',
+        style: { ...(disabled === true ? { ...style, opacity: 0.4, cursor: 'default' } : style), transition: 'filter .12s' },
+        disabled: disabled === true,
+        onMouseEnter: (event) => {
+          if (disabled !== true) event.currentTarget.style.filter = 'brightness(1.12)'
+        },
+        onMouseLeave: (event) => {
+          event.currentTarget.style.filter = ''
+        },
+        onMouseDown: (event) => {
+          if (disabled !== true) event.currentTarget.style.filter = 'brightness(0.94)'
+        },
+        onMouseUp: (event) => {
+          if (disabled !== true) event.currentTarget.style.filter = 'brightness(1.12)'
+        },
+        onClick,
+      }, label)
+    }
+
+    let hintFor = null
+    const INLINE_KEYS = new Set(['fbc', 'speed', 'pre', 'pool', 'co', 'dbg', 'preferPrimary'])
+    let switchLabels = { on: 'on', off: 'off' }
+
+    const FIELD_ALIASES = {
+      label: 'accountName',
+      plan: 'accountPlan',
+      ref: 'accountRef',
+      secret: 'accountKey',
+      q: 'quarantine',
+      att: 'attempts',
+      st: 'ttft',
+      sps: 'tps',
+      ss: 'streak',
+      pre: 'prefix',
+      pmin: 'poolmin',
+      co: 'coexist',
+      fh: 'foreign',
+      dbg: 'debug',
+      soft: 'soft',
+      ex: 'ex',
+      usage: 'usage',
+      auth: 'auth',
+      fbc: 'fbc',
+      fbp: 'fbp',
+      fbm: 'fbm',
+      mode: 'mode',
+      warm: 'warm',
+      gap: 'gap',
+      ttl: 'ttl',
+      speed: 'speed',
+      pool: 'pool',
+      active: 'active',
+    }
+
+    function Field(props, child) {
+      const { key, label, hint, children } = props ?? {}
+      const control = children ?? child
+      const description = hint ?? (typeof hintFor === 'function' ? hintFor(key) : '')
+      // Toggles read as a setting row: label on the left, switch on the right,
+      // explanation underneath. Inputs keep the label-above layout.
+      if (INLINE_KEYS.has(key)) {
+        return h('div', { key, style: { padding: '6px 0', minWidth: 0 } }, [
+          h('div', { key: 'row', style: { display: 'flex', alignItems: 'center', gap: '10px' } }, [
+            h('span', { key: 'l', style: { ...S.label, fontSize: '12px', color: T.text, flex: '1 1 auto' } }, label),
+            h('span', { key: 'c', style: { flex: 'none' } }, control),
+          ]),
+          description ? h('span', { key: 'h', style: S.hint }, description) : null,
+        ])
+      }
+      return h('div', { key, style: S.field }, [
+        h('span', { key: 'l', style: S.label }, label),
+        h('span', { key: 'c', style: { display: 'block' } }, control),
+        description ? h('span', { key: 'h', style: S.hint }, description) : null,
+      ])
+    }
+
+    function TextInput({ value, onChange, placeholder, type }) {
+      return h('input', {
+        style: S.input,
+        type: type ?? 'text',
+        value: typeof value === 'string' ? value : '',
+        placeholder,
+        autoComplete: 'off',
+        onChange: (event) => onChange(event.target.value),
+      })
+    }
+
+    function NumInput({ value, onChange, min, max, step }) {
+      return h('input', {
+        style: S.input,
+        type: 'number',
+        value: typeof value === 'number' || typeof value === 'string' ? value : '',
+        min, max, step,
+        onChange: (event) => onChange(Number(event.target.value)),
+      })
+    }
+
+    function Select({ value, options, onChange }) {
+      return h('select', {
+        style: S.input,
+        value: typeof value === 'string' ? value : '',
+        onChange: (event) => onChange(event.target.value),
+      }, options.map((option) => h('option', { key: option.value, value: option.value }, option.label)))
+    }
+
+    function Switch({ checked, onChange, label }) {
+      const on = checked === true
+      const options = [
+        { value: false, label: switchLabels.off },
+        { value: true, label: switchLabels.on },
+      ]
+      return h('span', { style: { display: 'inline-flex', alignItems: 'center', gap: '8px' } }, [
+        h('span', { key: 'seg', style: S.seg }, options.map((option) => h('button', {
+          key: String(option.value),
+          type: 'button',
+          style: option.value === on ? { ...S.segOn, minWidth: '32px' } : { ...S.segOff, minWidth: '32px' },
+          onClick: () => onChange(option.value),
+        }, option.label))),
+        label ? h('span', { key: 'tx', style: { fontSize: '12px', color: T.muted } }, label) : null,
+      ])
+    }
+
+    function Seg({ key, value, options, onChange }) {
+      return h('div', { key, style: S.seg }, options.map((option) => h('button', {
+        key: option.value,
+        type: 'button',
+        style: option.value === value ? S.segOn : S.segOff,
+        onClick: () => onChange(option.value),
+      }, option.label)))
+    }
+
+    function Stat({ key, label, value }) {
+      return h('div', { key, style: S.stat }, [
+        h('b', { key: 'v', style: S.statValue }, value),
+        h('span', { key: 'l', style: S.statLabel }, label),
+      ])
+    }
+
+    function QuotaBar({ key, label, pct, kind }) {
+      const color = quotaColor(kind, pct)
+      const width = typeof pct === 'number' && Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0
+      return h('div', { key }, [
+        h('div', { key: 'top', style: { ...S.qTop, justifyContent: 'flex-start', gap: '8px' } }, [
+          h('span', { key: 'l', style: { flex: '1 1 auto' } }, label),
+          h('span', { key: 'v', style: { color, fontVariantNumeric: 'tabular-nums' } }, fmt.pct(pct)),
+        ]),
+        h('div', { key: 'track', style: S.track }, h('div', {
+          key: 'fill',
+          style: { ...S.fill, width: `${width}%`, background: color },
+        })),
+      ])
+    }
+
+    function StatePill({ key, state, t }) {
+      const label = t(state)
+      const tone = state === 'ready' ? 'ok' : state === 'auth-blocked' || state === 'exhausted' ? 'err' : 'warn'
+      return h('span', { key, style: { ...S.pill, color: toneColor(tone) } }, [
+        h('i', { key: 'd', style: { ...S.dot, background: toneColor(tone) } }),
+        label,
+      ])
+    }
+
+    function Table({ head, rows }) {
+      return h('div', { style: S.tableWrap }, h('table', { style: S.table }, [
+        h('thead', { key: 'h' }, h('tr', null, head.map((label, index) => h('th', { key: `${index}-${label}`, style: S.th }, label)))),
+        h('tbody', { key: 'b' }, rows),
+      ]))
+    }
+
+    function makeSection(ctx) {
+      const t = makeT(ctx)
+
+      function buildDraft(data) {
+        const config = data.config ?? {}
+        const accounts = (config.accounts ?? data.accounts ?? []).map((account, index) => ({
+          id: account.id ?? `account-${index + 1}`,
+          label: account.label ?? account.id ?? `account-${index + 1}`,
+          plan: account.plan ?? 'go',
+          keyRef: account.keyRef ?? `OPENCODE_API_KEY_${index + 1}`,
+          enabled: account.enabled !== false,
+        }))
+        const fallback = data.upstream?.fallback ?? {}
+        return {
+          autoSwitch: config.autoSwitch !== false,
+          accounts,
+          activeAccount: data.pinnedAccount ?? 'auto',
+          preferPrimary: data.preferPrimary === true,
+          softLimitPct: config.softLimitPct ?? 90,
+          exhaustedPct: config.exhaustedPct ?? 100,
+          usageRefreshMs: config.usageRefreshMs ?? 600000,
+          authCooldownMs: config.authCooldownMs ?? 1800000,
+          modelQuarantineMs: config.modelQuarantineMs ?? 1800000,
+          maxStreamAttempts: config.maxStreamAttempts ?? 3,
+          fallbackProvider: fallback.provider ?? '',
+          fallbackModel: fallback.model ?? '',
+          fallbackOnCapacity: fallback.onCapacity === true,
+          mode: data.mode ?? 'enabled',
+          warmThresholdPct: config.warmThresholdPct ?? 30,
+          minRotationGapMs: config.minRotationGapMs ?? 60000,
+          cacheTtlMs: config.cacheTtlMs ?? 3600000,
+          speedGate: config.speedGate !== false,
+          slowTtftMs: config.slowTtftMs ?? 15000,
+          slowTps: config.slowTps ?? 30,
+          slowStreak: config.slowStreak ?? 2,
+          prefixTracking: config.prefixTracking !== false,
+          poolEnabled: config.poolEnabled !== false,
+          poolMinHitPct: config.poolMinHitPct ?? 60,
+          allowCoexistence: config.allowCoexistence === true,
+          foreignHeader: config.foreignHeader ?? 'respect',
+          debug: false,
+          providerId: config.providerId ?? 'opencode-go',
+          baseURL: config.baseURL ?? '',
+          apiKeyRef: config.apiKeyRef ?? 'OPENCODE_API_KEY',
+          providersText: (config.providers ?? ['opencode-go']).join(','),
+          maxSamples: config.maxSamples ?? 20,
+          maxSessions: config.maxSessions ?? 200,
+          usageStaleMs: config.usageStaleMs ?? 3600000,
+          rateLimitCooldownMs: config.rateLimitCooldownMs ?? 60000,
+          consoleRefreshMs: config.consoleRefreshMs ?? 5000,
+          competitorCheckMs: config.competitorCheckMs ?? 30000,
+          poolTtlMs: config.poolTtlMs ?? 3600000,
+          poolMaxEntries: config.poolMaxEntries ?? 20,
+          models: (Array.isArray(config.modelFilter) && config.modelFilter.length > 0)
+            ? [...config.modelFilter]
+            : null,
+          catalogSync: config.catalogSync === true,
+          catalogRefreshMs: config.catalogRefreshMs ?? 3600000,
+          reportUrl: config.reportUrl ?? '',
+          reportRefreshMs: config.reportRefreshMs ?? 600000,
+          statePath: config.statePath ?? '',
+        }
+      }
+
+      function renderPanel() {
+        const status = useStatus()
+        const data = status.data
+        const [draft, setDraft] = React.useState(null)
+        const [keyInputs, setKeyInputs] = React.useState({})
+        const [saved, setSaved] = React.useState(null)
+        const [modelSearch, setModelSearch] = React.useState('')
+        const [modelApply, setModelApply] = React.useState({ status: 'idle', note: '' })
+
+        if (!data) {
+          return h('div', { style: S.root }, [
+            h('div', { key: 'empty', style: S.empty },
+              status.error ? `${t('error')}: ${status.error}` : t('loading')),
+          ])
+        }
+
+        const mode = data.effectiveMode ?? data.mode ?? 'enabled'
+        const modeLabel = mode === 'observe' ? t('modeObserve') : mode === 'dryRun' ? t('modeDryRun') : t('modeEnabled')
+        const conflicts = data.conflicts?.packages ?? []
+        const sessions = data.sessions ?? []
+        const accounts = data.accounts ?? []
+        const stats = data.stats ?? {}
+        const wiring = data.wiring ?? { headers: true, stream: true, web: true }
+        const wired = wiring.headers === true && wiring.stream === true
+        const providers = data.config?.providers ?? []
+        const active = data.activeAccount
+        const now = Date.now()
+        const reasons = Object.entries(stats.byReason ?? {})
+          .filter(([reason]) => reason !== 'warm')
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 3)
+
+        const form = draft ?? buildDraft(data)
+
+        // Every Field without an explicit hint looks one up by its key.
+        const activeLang = activeLocaleId(ctx)
+        switchLabels = activeLang.startsWith('zh') ? { on: '开', off: '关' } : { on: 'on', off: 'off' }
+        hintFor = (key) => {
+          const table = HINTS[activeLang] ?? HINTS.en
+          return table[FIELD_ALIASES[key] ?? key] ?? ''
+        }
+
+        // Latest measured output speed across sessions, for the header pill.
+        let latestTps = null
+        let latestAt = -1
+        for (const session of sessions) {
+          for (const sample of session.samples ?? []) {
+            if (typeof sample.throughputTps === 'number' && (sample.at ?? 0) > latestAt) {
+              latestAt = sample.at ?? 0
+              latestTps = sample.throughputTps
+            }
+          }
+        }
+        const patchDraft = (patch) => setDraft({ ...form, ...patch })
+        const updateAccount = (index, patch) => setDraft({
+          ...form,
+          accounts: form.accounts.map((account, i) => (i === index ? { ...account, ...patch } : account)),
+        })
+        const addAccount = () => {
+          const added = form.accounts.length + 1
+          setDraft({
+            ...form,
+            accounts: [...form.accounts, {
+              id: `account-${added}-${Date.now().toString(36)}`,
+              label: `账号 ${added}`,
+              plan: 'go',
+              keyRef: `OPENCODE_API_KEY_${added}`,
+            }],
+          })
+        }
+        const removeAccount = (index) => setDraft({
+          ...form,
+          accounts: form.accounts.filter((_, i) => i !== index),
+        })
+        const saveConfig = () => {
+          const patch = {
+            autoSwitch: form.autoSwitch === true,
+            accounts: form.accounts,
+            activeAccount: form.activeAccount,
+            preferPrimary: form.preferPrimary === true,
+            softLimitPct: Number(form.softLimitPct),
+            exhaustedPct: Number(form.exhaustedPct),
+            usageRefreshMs: Number(form.usageRefreshMs),
+            authCooldownMs: Number(form.authCooldownMs),
+            modelQuarantineMs: Number(form.modelQuarantineMs),
+            maxStreamAttempts: Number(form.maxStreamAttempts),
+            fallback: {
+              provider: form.fallbackProvider === '' ? null : form.fallbackProvider,
+              model: form.fallbackModel === '' ? null : form.fallbackModel,
+              onCapacity: form.fallbackOnCapacity === true,
+            },
+            mode: form.mode,
+            warmThresholdPct: Number(form.warmThresholdPct),
+            minRotationGapMs: Number(form.minRotationGapMs),
+            cacheTtlMs: Number(form.cacheTtlMs),
+            speedGate: form.speedGate === true,
+            slowTtftMs: Number(form.slowTtftMs),
+            slowTps: Number(form.slowTps),
+            slowStreak: Number(form.slowStreak),
+            prefixTracking: form.prefixTracking === true,
+            poolEnabled: form.poolEnabled === true,
+            poolMinHitPct: Number(form.poolMinHitPct),
+            allowCoexistence: form.allowCoexistence === true,
+            foreignHeader: form.foreignHeader,
+            debug: form.debug === true,
+            providerId: form.providerId,
+            baseURL: form.baseURL,
+            apiKeyRef: form.apiKeyRef,
+            providers: String(form.providersText ?? '').split(',').map((item) => item.trim()).filter((item) => item !== ''),
+            maxSamples: Number(form.maxSamples),
+            maxSessions: Number(form.maxSessions),
+            usageStaleMs: Number(form.usageStaleMs),
+            rateLimitCooldownMs: Number(form.rateLimitCooldownMs),
+            consoleRefreshMs: Number(form.consoleRefreshMs),
+            competitorCheckMs: Number(form.competitorCheckMs),
+            poolTtlMs: Number(form.poolTtlMs),
+            poolMaxEntries: Number(form.poolMaxEntries),
+            catalogSync: form.catalogSync === true,
+            catalogRefreshMs: Number(form.catalogRefreshMs),
+            reportUrl: form.reportUrl,
+            reportRefreshMs: Number(form.reportRefreshMs),
+          }
+          if (form.statePath !== '') patch.statePath = form.statePath
+          setSaved('saving')
+          void statusStore.act({ action: 'config', patch }).then(() => {
+            setSaved('saved')
+            setDraft(null)
+          })
+        }
+
+        const blocks = []
+
+        blocks.push(h('header', { key: 'head', style: { ...S.head, alignItems: 'flex-start' } }, [
+          h('div', { key: 'titles', style: { flex: '1 1 auto', minWidth: 0 } }, [
+            h('h1', { key: 't', style: S.title }, t('title')),
+            h('div', { key: 's', style: S.sub }, t('subtitle')),
+          ]),
+          h('div', { key: 'pills', style: S.pills }, [
+            h('span', { key: 'mode', style: S.pill }, [
+              h('i', { key: 'd', style: { ...S.dot, background: mode === 'enabled' ? T.ok : T.warn } }),
+              `${t('mode')} · ${modeLabel}`,
+            ]),
+            h('span', { key: 'active', style: S.pill }, [
+              h('i', { key: 'd', style: { ...S.dot, background: active === null ? T.idle : T.ok } }),
+              `${t('current')} · ${active ?? t('autoLabel')}`,
+            ]),
+            h('span', { key: 'tps', style: S.pill }, `↯ ${fmt.tps(latestTps)} t/s`),
+          ]),
+        ]))
+
+        blocks.push(h('div', {
+          key: 'quick',
+          style: {
+            display: 'flex', alignItems: 'center', gap: '18px', flexWrap: 'wrap',
+            padding: '8px 12px', border: `1px solid ${T.border}`, borderRadius: '10px', background: T.layer1,
+          },
+        }, [
+          h('span', { key: 'auto', style: { display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px' } }, [
+            h('span', { key: 'l', style: { color: T.text } }, t('autoSwitch')),
+            h(Switch, {
+              key: 'sw',
+              checked: data.autoSwitch !== false,
+              onChange: (value) => void statusStore.act({ action: 'config', patch: { autoSwitch: value } }),
+            }),
+          ]),
+          h('span', { key: 'sep', style: { width: '1px', height: '16px', background: T.border } }),
+          h('span', { key: 'master', style: { display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px' } }, [
+            h('span', { key: 'l', style: { color: T.text } }, t('modeLabel')),
+            h(Switch, {
+              key: 'sw',
+              checked: mode === 'enabled',
+              onChange: (value) => void statusStore.act({ action: 'config', patch: { mode: value ? 'enabled' : 'observe' } }),
+            }),
+          ]),
+          h('span', {
+            key: 'note',
+            style: { marginLeft: 'auto', color: T.muted, fontSize: '11px' },
+          }, conflicts.length > 0
+            ? `${t('conflicts')} · ${conflicts.map((item) => item.name).join(', ')}`
+            : t('modeHintShort')),
+        ]))
+
+        if (!wired) blocks.push(h('div', { key: 'wiring', style: S.bannerErr }, t('wiringFailed')))
+        if (conflicts.length > 0) blocks.push(h('div', { key: 'cf', style: S.bannerWarn }, t('conflictWarn')))
+        if (status.error) blocks.push(h('div', { key: 'stale', style: S.bannerWarn }, `${t('stale')} (${status.error})`))
+        if (status.actionError) {
+          blocks.push(h('div', { key: 'action-error', style: S.bannerErr }, `${t('configFailed')}: ${status.actionError}`))
+        }
+        if (data.diagnostics?.duplicateRows > 1) {
+          blocks.push(h('div', { key: 'dup', style: S.bannerWarn }, t('duplicateWarning')))
+        }
+        if (status.notice === 'restart') {
+          blocks.push(h('div', { key: 'notice', style: S.bannerWarn }, t('restartNotice')))
+        }
+
+        // accounts
+        const accountCards = accounts.map((account) => h('div', {
+          key: account.id,
+          style: { ...S.account, opacity: account.enabled === false ? 0.55 : 1 },
+        }, [
+          h('div', { key: 'top', style: S.accountTop }, [
+            h('div', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
+            h('div', { key: 'names' }, [
+              h('div', { key: 'n', style: S.accountName }, account.label ?? account.id),
+              h('div', { key: 'm', style: S.accountMeta }, [
+                account.id,
+                `${t('plan')} ${account.plan ?? 'go'}`,
+                account.checkedAt ? `${t('checkedAgo')} ${fmt.ago(account.checkedAt, now)}` : null,
+              ].filter(Boolean).join(' · ')),
+            ]),
+            h('div', { key: 'act', style: { marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' } }, [
+              account.id === active ? h('span', { key: 'cur', style: S.tag }, t('current')) : null,
+              StatePill({ key: 'st', state: account.state, t }),
+              account.enabled === false ? h('span', { key: 'off', style: S.tag }, t('disabledChip')) : null,
+              Btn({
+                key: 'use',
+                label: t('switch'),
+                disabled: account.id === active,
+                onClick: () => void statusStore.act({ action: 'switch', accountId: account.id }),
+              }),
+              Btn({
+                key: 'probe',
+                label: '↻',
+                onClick: () => void statusStore.act({ action: 'probe', accountId: account.id }),
+              }),
+            ]),
+          ]),
+          h('div', { key: 'q', style: S.quotas }, [
+            QuotaBar({ key: 'r', label: t('rolling'), pct: account.usage?.rolling?.pct, kind: 'rolling' }),
+            QuotaBar({ key: 'w', label: t('weekly'), pct: account.usage?.weekly?.pct, kind: 'weekly' }),
+            QuotaBar({ key: 'm', label: t('monthly'), pct: account.usage?.monthly?.pct, kind: 'monthly' }),
+          ]),
+        ]))
+
+        blocks.push(ZoneTitle({ key: 'zone-status', title: t('zoneStatus') }))
+
+        blocks.push(Card({
+          key: 'accounts',
+          title: `◎ ${t('accounts')}`,
+          sub: String(accounts.length),
+          actions: [
+            Btn({ key: 'u', label: t('refreshUsage'), onClick: () => void statusStore.act({ action: 'refresh-usage' }) }),
+            Btn({ key: 'c', label: t('refreshCatalog'), onClick: () => void statusStore.act({ action: 'refresh-catalog' }) }),
+          ],
+          children: accountCards.length > 0
+            ? accountCards
+            : h('div', { key: 'e', style: S.empty }, t('noTraffic')),
+        }))
+
+        // overview: only once something has actually been routed
+        const requests = stats.requests ?? 0
+        if (requests > 0) blocks.push(Card({
+          key: 'overview',
+          title: t('overview'),
+          sub: t('trafficHint'),
+          children: [
+            h('div', { key: 'st', style: S.stats }, [
+              Stat({ key: 'a', label: t('requests'), value: fmt.int(requests) }),
+              Stat({ key: 'b', label: t('creates'), value: fmt.int(stats.creates ?? 0) }),
+              Stat({ key: 'c', label: t('keeps'), value: fmt.int(stats.keeps ?? 0) }),
+              Stat({ key: 'd', label: t('rotations'), value: fmt.int(stats.rotations ?? 0) }),
+            ]),
+            reasons.length > 0
+              ? h('div', { key: 'r', style: { fontSize: '12px', color: T.muted } },
+                `${t('reasonLabel')}: ${reasons.map(([reason, count]) => `${reasonText(ctx, reason)} ×${count}`).join(' · ')}`)
+              : null,
+          ],
+        }))
+
+        // sessions
+        const sessionRows = sessions.map((session) => {
+          const last = session.samples?.[session.samples.length - 1] ?? {}
+          const trend = (session.samples ?? []).slice(-5).map((sample) => fmt.pct(sample.hitPct)).join(' → ')
+          const tokens = `${fmt.int(last.cacheReadTokens ?? 0)} / ${fmt.int((last.cacheReadTokens ?? 0) + (last.inputTokens ?? 0))} ${t('tokens')}`
+          const hitColor = typeof session.lastHitPct === 'number'
+            ? (session.lastHitPct >= 50 ? T.ok : T.warn)
+            : T.muted
+          return h('tr', { key: `${session.account ?? ''}:${session.id}` }, [
+            h('td', { key: 'a', style: S.td }, h('span', { style: S.mono }, session.account ?? '—')),
+            h('td', { key: 's', style: S.td }, h('span', { style: S.mono }, session.id)),
+            h('td', { key: 'r', style: S.td }, h('span', { style: { ...S.mono, color: T.muted } }, fmt.route(session.routeId))),
+            h('td', { key: 'h', style: S.td }, [
+              h('div', { key: 'p', style: { color: hitColor } }, fmt.pct(session.lastHitPct)),
+              h('div', { key: 't', style: S.hint }, tokens),
+            ]),
+            h('td', { key: 'tt', style: { ...S.td, color: T.muted } }, fmt.ms(last.ttftMs)),
+            h('td', { key: 'tp', style: { ...S.td, color: T.muted } }, fmt.tps(last.throughputTps)),
+            h('td', { key: 'ro', style: S.td }, [
+              h('div', { key: 'c' }, String(session.rotations ?? 0)),
+              h('div', { key: 'w', style: S.hint }, session.lastRotateAt ? fmt.ago(session.lastRotateAt, now) : t('never')),
+            ]),
+            h('td', { key: 'tr', style: { ...S.td, color: T.muted } }, trend || '—'),
+            h('td', { key: 'd', style: S.td }, h('span', { style: S.tag }, reasonText(ctx, session.lastDecision?.reason))),
+          ])
+        })
+
+        blocks.push(Card({
+          key: 'sessions',
+          title: `≡ ${t('sessions')}`,
+          sub: sessions.length > 0 ? String(sessions.length) : undefined,
+          children: sessions.length === 0
+            ? h('div', { key: 'e', style: S.empty }, [
+              h('span', { key: 'a' }, t('noTraffic')),
+              h('span', { key: 'b' }, t('noTrafficHint')),
+              h('span', { key: 'c', style: S.mono }, providers.join(', ') || '—'),
+            ])
+            : Table({
+              head: [t('account'), t('session'), t('route'), t('hit'), t('ttft'), t('tps'), t('rotationsCol'), t('trend'), t('lastDecision')],
+              rows: sessionRows,
+            }),
+        }))
+
+        // measured usage
+        const cost = data.cost
+        if (cost && cost.samples > 0) {
+          const modelLines = (cost.byModel ?? []).slice(0, 4).map((entry) => h('div', {
+            key: entry.model,
+            style: { ...S.row, justifyContent: 'space-between', fontSize: '12px', borderTop: `1px solid ${T.border}`, paddingTop: '6px' },
+          }, [
+            h('span', { key: 'm', style: S.mono }, entry.model),
+            h('span', { key: 'x', style: { color: T.muted } },
+              `${entry.calls} ${t('calls')} · ${fmt.int((entry.inputTokens ?? 0) + (entry.cacheReadTokens ?? 0) + (entry.outputTokens ?? 0))} ${t('tokens')}`),
+            h('span', { key: 'c', style: S.mono }, fmt.usd(entry.costUsd)),
+          ]))
+          blocks.push(Card({
+            key: 'usage',
+            title: `▤ ${t('usage')}`,
+            children: [
+              h('div', { key: 'st', style: S.stats }, [
+                Stat({ key: 'a', label: t('tokens'), value: fmt.int(cost.tokens?.total ?? 0) }),
+                Stat({ key: 'b', label: t('cost'), value: fmt.usd(cost.costUsd) }),
+                Stat({ key: 'c', label: t('calls'), value: fmt.int(cost.samples) }),
+              ]),
+              ...modelLines,
+            ],
+          }))
+        }
+
+        // official report
+        const report = data.report
+        if (report) {
+          const reportData = report.data
+          const tokenTotal = reportData
+            ? (reportData.inputTokens ?? 0) + (reportData.outputTokens ?? 0) + (reportData.cacheReadTokens ?? 0)
+            : 0
+          const modelLines = (reportData?.byModel ?? []).slice(0, 5).map((entry) => h('div', {
+            key: entry.model,
+            style: { ...S.row, justifyContent: 'space-between', fontSize: '12px', borderTop: `1px solid ${T.border}`, paddingTop: '6px' },
+          }, [
+            h('span', { key: 'm', style: S.mono }, entry.model),
+            h('span', { key: 'x', style: { color: T.muted } }, `${entry.requests} ${t('reportRequests')}`),
+            h('span', { key: 'c', style: S.mono }, fmt.usd(entry.costUsd)),
+          ]))
+          blocks.push(Card({
+            key: 'report',
+            title: `$ ${t('report')}`,
+            sub: `${t('reportNote')} · ${report.updatedAt ? fmt.ago(report.updatedAt, now) : t('never')}`,
+            actions: Seg({
+              key: 'seg',
+              value: report.range,
+              options: ['7d', '30d', '90d'].map((range) => ({ value: range, label: range })),
+              onChange: (range) => void statusStore.act({ action: 'report', range }),
+            }),
+            children: reportData && reportData.requests > 0
+              ? [
+                h('div', { key: 'st', style: S.stats }, [
+                  Stat({ key: 'a', label: t('reportRequests'), value: fmt.int(reportData.requests) }),
+                  Stat({ key: 'b', label: t('reportTokens'), value: fmt.int(tokenTotal) }),
+                  Stat({ key: 'c', label: t('reportCost'), value: fmt.usd(reportData.costUsd) }),
+                ]),
+                ...modelLines,
+                report.error ? h('div', { key: 'e', style: { fontSize: '12px', color: T.error } }, report.error) : null,
+              ]
+              : h('div', { key: 'e', style: S.empty }, t('reportEmpty')),
+          }))
+        }
+
+        // configuration
+        const keyConfiguredOf = (id) => accounts.find((entry) => entry.id === id)?.keyConfigured ?? null
+        const accountEditor = form.accounts.map((account, index) => h('div', {
+          key: account.id,
+          style: { ...S.account, gap: '8px' },
+        }, [
+          h('div', { key: 'enabled', style: { display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' } }, [
+            h('span', { key: 'l', style: { fontSize: '12px', color: T.muted } }, t('enabledLabel')),
+            h(Switch, { key: 'sw', checked: account.enabled !== false, onChange: (value) => updateAccount(index, { enabled: value }) }),
+          ]),
+          h('div', { key: 'grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr)', gap: '10px 14px' } }, [
+            Field({ key: 'label', label: t('account') }, TextInput({
+              value: account.label,
+              onChange: (value) => updateAccount(index, { label: value }),
+            })),
+            Field({
+              key: 'secret',
+              label: t('apiKeyLabel'),
+              hint: keyConfiguredOf(account.id) === true
+                ? t('keyReady')
+                : keyConfiguredOf(account.id) === false ? t('keyMissing') : undefined,
+            }, TextInput({
+              value: keyInputs[account.id] ?? '',
+              type: 'password',
+              placeholder: keyConfiguredOf(account.id) === true ? t('keyStored') : 'sk-…',
+              onChange: (value) => setKeyInputs({ ...keyInputs, [account.id]: value }),
+            })),
+          ]),
+          h('div', { key: 'act', style: S.row }, [
+            Btn({
+              key: 'save-key',
+              label: t('saveKey'),
+              variant: 'primary',
+              disabled: (keyInputs[account.id] ?? '') === '',
+              onClick: () => void statusStore.act({
+                action: 'set-key',
+                accountId: account.id,
+                key: keyInputs[account.id],
+              }).then(() => setKeyInputs({ ...keyInputs, [account.id]: '' })),
+            }),
+            Btn({ key: 'rm', label: t('remove'), variant: 'ghost', onClick: () => removeAccount(index) }),
+          ]),
+        ]))
+
+        const configBody = [
+          h('div', { key: 'accounts' }, [
+            h('div', { key: 't', style: { ...S.cardTitle, marginBottom: '4px' } }, t('groupAccounts')),
+            h('div', { key: 'h', style: { ...S.hint, marginBottom: '8px' } }, t('keyHint')),
+            ...accountEditor,
+            h('div', { key: 'add', style: { marginTop: '8px' } }, Btn({ label: `+ ${t('addAccount')}`, onClick: addAccount })),
+          ]),
+          h('div', {
+            key: 'groups',
+            style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '0 18px' },
+          }, [
+          h('div', { key: 'failover' }, [
+            h('div', { key: 't', style: { ...S.cardTitle, margin: '14px 0 8px' } }, t('groupFailover')),
+            h('div', { key: 'g', style: S.grid2 }, [
+              Field({ key: 'active', label: t('activeAccountLabel') }, Select({
+                value: form.activeAccount,
+                options: [
+                  { value: 'auto', label: t('autoLabel') },
+                  ...form.accounts.map((account) => ({ value: account.id, label: account.label })),
+                ],
+                onChange: (value) => patchDraft({ activeAccount: value }),
+              })),
+              Field({ key: 'preferPrimary', label: t('preferPrimary') }, Switch({
+                checked: form.preferPrimary === true,
+                onChange: (value) => patchDraft({ preferPrimary: value }),
+              })),
+              Field({ key: 'soft', label: t('softLimitPct') }, NumInput({
+                value: form.softLimitPct, min: 1, max: 100,
+                onChange: (value) => patchDraft({ softLimitPct: value }),
+              })),
+              Field({ key: 'ex', label: t('exhaustedPct') }, NumInput({
+                value: form.exhaustedPct, min: 1, max: 100,
+                onChange: (value) => patchDraft({ exhaustedPct: value }),
+              })),
+              Field({ key: 'usage', label: t('usageRefreshMs') }, NumInput({
+                value: Math.round(Number(form.usageRefreshMs) / 1000), min: 30, max: 3600,
+                onChange: (value) => patchDraft({ usageRefreshMs: value * 1000 }),
+              })),
+              Field({ key: 'auth', label: t('authCooldownMs') }, NumInput({
+                value: Math.round(Number(form.authCooldownMs) / 60000), min: 0, max: 1440,
+                onChange: (value) => patchDraft({ authCooldownMs: value * 60000 }),
+              })),
+              Field({ key: 'q', label: t('modelQuarantineMs') }, NumInput({
+                value: Math.round(Number(form.modelQuarantineMs) / 60000), min: 0, max: 1440,
+                onChange: (value) => patchDraft({ modelQuarantineMs: value * 60000 }),
+              })),
+              Field({ key: 'att', label: t('maxStreamAttempts') }, NumInput({
+                value: form.maxStreamAttempts, min: 1, max: 6,
+                onChange: (value) => patchDraft({ maxStreamAttempts: value }),
+              })),
+              Field({ key: 'fbc', label: t('fallbackOnCapacity') }, Switch({
+                checked: form.fallbackOnCapacity,
+                onChange: (value) => patchDraft({ fallbackOnCapacity: value }),
+              })),
+              Field({ key: 'fbp', label: t('fallbackProvider') }, (() => {
+                const known = Array.isArray(data.routes?.providers) ? data.routes.providers : []
+                if (known.length === 0) {
+                  return TextInput({
+                    value: form.fallbackProvider,
+                    placeholder: 'deepseek-account',
+                    onChange: (value) => patchDraft({ fallbackProvider: value }),
+                  })
+                }
+                const options = known
+                  .filter((entry) => typeof entry?.id === 'string' && entry.id !== '')
+                  .map((entry) => ({
+                    value: entry.id,
+                    label: entry.name && entry.name !== entry.id ? `${entry.name} (${entry.id})` : entry.id,
+                  }))
+                if (form.fallbackProvider !== '' && !options.some((option) => option.value === form.fallbackProvider)) {
+                  options.unshift({ value: form.fallbackProvider, label: `${form.fallbackProvider} · ${t('fallbackUnlisted')}` })
+                }
+                options.unshift({ value: '', label: t('fallbackNone') })
+                return Select({
+                  value: form.fallbackProvider,
+                  options,
+                  // A model that does not belong to the new route would fall
+                  // through to a silent miss, so clear it and let the picker ask.
+                  onChange: (value) => patchDraft({
+                    fallbackProvider: value,
+                    ...(form.fallbackModel !== '' && value !== ''
+                      && !(Array.isArray(data.routes?.models) ? data.routes.models : [])
+                        .some((entry) => entry.provider === value && entry.id === form.fallbackModel)
+                      ? { fallbackModel: '' }
+                      : {}),
+                  }),
+                })
+              })()),
+              Field({ key: 'fbm', label: t('fallbackModel') }, (() => {
+                const all = Array.isArray(data.routes?.models) ? data.routes.models : []
+                if (all.length === 0) {
+                  return TextInput({
+                    value: form.fallbackModel,
+                    placeholder: 'deepseek-flash',
+                    onChange: (value) => patchDraft({ fallbackModel: value }),
+                  })
+                }
+                const scoped = form.fallbackProvider === ''
+                  ? all
+                  : all.filter((entry) => entry.provider === form.fallbackProvider)
+                const options = scoped
+                  .filter((entry) => typeof entry?.id === 'string' && entry.id !== '')
+                  .map((entry) => ({
+                    value: entry.id,
+                    label: entry.name && entry.name !== entry.id ? `${entry.name} (${entry.id})` : entry.id,
+                  }))
+                if (form.fallbackModel !== '' && !options.some((option) => option.value === form.fallbackModel)) {
+                  options.unshift({ value: form.fallbackModel, label: `${form.fallbackModel} · ${t('fallbackUnlisted')}` })
+                }
+                options.unshift({ value: '', label: t('fallbackNone') })
+                return Select({
+                  value: form.fallbackModel,
+                  options,
+                  onChange: (value) => patchDraft({ fallbackModel: value }),
+                })
+              })()),
+            ]),
+          ]),
+          h('div', { key: 'routing' }, [
+            h('div', { key: 't', style: { ...S.cardTitle, margin: '14px 0 8px' } }, t('groupRouting')),
+            h('div', { key: 'g', style: S.grid2 }, [
+              Field({ key: 'mode', label: t('modeLabel') }, Select({
+                value: form.mode,
+                options: [
+                  { value: 'enabled', label: t('modeOptEnabled') },
+                  { value: 'observe', label: t('modeOptObserve') },
+                  { value: 'dryRun', label: t('modeOptDryRun') },
+                ],
+                onChange: (value) => patchDraft({ mode: value }),
+              })),
+              Field({ key: 'warm', label: t('warmThresholdPct') }, NumInput({
+                value: form.warmThresholdPct, min: 0, max: 100,
+                onChange: (value) => patchDraft({ warmThresholdPct: value }),
+              })),
+              Field({ key: 'gap', label: t('minRotationGapMs') }, NumInput({
+                value: Math.round(Number(form.minRotationGapMs) / 1000), min: 0, max: 86400,
+                onChange: (value) => patchDraft({ minRotationGapMs: value * 1000 }),
+              })),
+              Field({ key: 'ttl', label: t('cacheTtlMs') }, NumInput({
+                value: Math.round(Number(form.cacheTtlMs) / 60000), min: 0, max: 10080,
+                onChange: (value) => patchDraft({ cacheTtlMs: value * 60000 }),
+              })),
+              Field({ key: 'speed', label: t('speedGate') }, Switch({
+                checked: form.speedGate,
+                onChange: (value) => patchDraft({ speedGate: value }),
+              })),
+              Field({ key: 'st', label: t('slowTtftMs') }, NumInput({
+                value: form.slowTtftMs, min: 1000, max: 600000, step: 500,
+                onChange: (value) => patchDraft({ slowTtftMs: value }),
+              })),
+              Field({ key: 'sps', label: t('slowTps') }, NumInput({
+                value: form.slowTps, min: 1, max: 10000,
+                onChange: (value) => patchDraft({ slowTps: value }),
+              })),
+              Field({ key: 'ss', label: t('slowStreak') }, NumInput({
+                value: form.slowStreak, min: 1, max: 10,
+                onChange: (value) => patchDraft({ slowStreak: value }),
+              })),
+              Field({ key: 'pre', label: t('prefixTracking') }, Switch({
+                checked: form.prefixTracking,
+                onChange: (value) => patchDraft({ prefixTracking: value }),
+              })),
+              Field({ key: 'pool', label: t('poolEnabled') }, Switch({
+                checked: form.poolEnabled,
+                onChange: (value) => patchDraft({ poolEnabled: value }),
+              })),
+              Field({ key: 'pmin', label: t('poolMinHitPct') }, NumInput({
+                value: form.poolMinHitPct, min: 0, max: 100,
+                onChange: (value) => patchDraft({ poolMinHitPct: value }),
+              })),
+              Field({ key: 'co', label: t('allowCoexistence') }, Switch({
+                checked: form.allowCoexistence,
+                onChange: (value) => patchDraft({ allowCoexistence: value }),
+              })),
+              Field({ key: 'fh', label: t('foreignHeader') }, Select({
+                value: form.foreignHeader,
+                options: [{ value: 'respect', label: 'respect' }, { value: 'override', label: 'override' }],
+                onChange: (value) => patchDraft({ foreignHeader: value }),
+              })),
+              Field({ key: 'dbg', label: t('debug') }, Switch({
+                checked: form.debug,
+                onChange: (value) => patchDraft({ debug: value }),
+              })),
+            ]),
+          ]),
+          ]),
+          (function modelVisibility() {
+            const allModels = data.catalog?.models ?? []
+            const allIds = allModels.map((model) => model.id)
+            const visible = new Set(
+              Array.isArray(form.models) && form.models !== null
+                ? form.models
+                : allIds,
+            )
+            const needle = modelSearch.trim().toLowerCase()
+            const filtered = needle === ''
+              ? allModels
+              : allModels.filter((model) => model.id.toLowerCase().includes(needle)
+                || String(model.name ?? '').toLowerCase().includes(needle))
+            const toggle = (id) => {
+              const next = new Set(visible)
+              if (next.has(id)) next.delete(id)
+              else next.add(id)
+              patchDraft({ models: [...next] })
+            }
+            const applyVisibility = async () => {
+              const ids = [...visible].filter((id) => allIds.includes(id))
+              const payload = ids.length === allIds.length ? [] : ids
+              setModelApply({ status: 'busy', note: '' })
+              try {
+                const response = await fetch(STATUS_PATH, {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ action: 'models', selected: payload }),
+                })
+                const body = await response.json().catch(() => null)
+                if (!response.ok) throw new Error(body?.message ?? `HTTP ${response.status}`)
+                if (body?.applied === false) throw new Error(body?.reason ?? 'not applied')
+                setModelApply({ status: 'done', note: `${body?.count ?? ids.length}` })
+                await statusStore.refresh()
+                setTimeout(() => setModelApply({ status: 'idle', note: '' }), 2500)
+              } catch (error) {
+                setModelApply({ status: 'error', note: String(error?.message ?? error).slice(0, 160) })
+              }
+            }
+            const newIds = Array.isArray(data.catalog?.newIds) ? data.catalog.newIds : []
+            return h('div', { key: 'models' }, [
+              h('div', { key: 'head', style: { display: 'flex', alignItems: 'baseline', gap: '8px', margin: '16px 0 4px' } }, [
+                h('span', { key: 't', style: S.cardTitle }, t('modelVisibility')),
+                h('span', { key: 'c', style: S.hint }, `${visible.size} / ${allIds.length}`),
+                h('span', { key: 'a', style: { marginLeft: 'auto', display: 'flex', gap: '6px' } }, [
+                  h(Btn, { key: 'all', label: t('modelAll'), onClick: () => patchDraft({ models: allIds }) }),
+                  h(Btn, { key: 'none', label: t('modelNone'), onClick: () => patchDraft({ models: [] }) }),
+                ]),
+              ]),
+              newIds.length > 0
+                ? h('div', {
+                  key: 'new',
+                  style: { ...S.bannerWarn, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+                }, [
+                  h('span', { key: 't' }, `${t('newModels')} · ${newIds.length}`),
+                  h('span', {
+                    key: 'ids',
+                    style: { ...S.hint, flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+                  }, newIds.join(', ')),
+                  h(Btn, {
+                    key: 'add',
+                    label: t('addNewModels'),
+                    onClick: () => {
+                      const base = Array.isArray(form.models) && form.models !== null ? form.models : allIds
+                      const payload = [...new Set([...base, ...newIds])]
+                      void statusStore.act({ action: 'models', selected: payload })
+                    },
+                  }),
+                ])
+                : null,
+              h('div', { key: 'hint', style: S.hint }, t('modelHint')),
+              h('div', { key: 'search', style: { margin: '8px 0 6px' } }, TextInput({
+                value: modelSearch,
+                placeholder: t('modelSearch'),
+                onChange: setModelSearch,
+              })),
+              h('div', {
+                key: 'list',
+                style: {
+                  display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: '0 16px', maxHeight: '240px', overflowY: 'auto',
+                  border: `1px solid ${T.border}`, borderRadius: '8px', padding: '6px 10px',
+                },
+              }, filtered.length === 0
+                ? [h('span', { key: 'e', style: S.hint }, t('modelEmpty'))]
+                : filtered.map((model) => h('label', {
+                  key: model.id,
+                  style: { display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', padding: '3px 0', cursor: 'pointer', minWidth: 0 },
+                }, [
+                  h('input', {
+                    key: 'i',
+                    type: 'checkbox',
+                    checked: visible.has(model.id),
+                    onChange: () => toggle(model.id),
+                  }),
+                  h('span', { key: 'id', style: { ...S.mono, color: T.text, overflow: 'hidden', textOverflow: 'ellipsis' } }, model.id),
+                  h('span', { key: 'price', style: { ...S.hint, flex: 'none' } },
+                    model.cost?.input != null ? `${model.cost.input}/${model.cost.output ?? '-'}` : ''),
+                  h('span', { key: 'ctx', style: { ...S.hint, marginLeft: 'auto', flex: 'none' } },
+                    model.contextWindow ? `${Math.round(model.contextWindow / 1000)}k` : ''),
+                ]))),
+              h('div', { key: 'apply', style: { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' } }, [
+                Btn({
+                  key: 'a',
+                  label: modelApply.status === 'busy' ? t('applying') : t('modelApply'),
+                  variant: 'primary',
+                  disabled: modelApply.status === 'busy',
+                  onClick: () => void applyVisibility(),
+                }),
+                modelApply.status === 'done'
+                  ? h('span', { key: 'ok', style: { fontSize: '12px', color: T.ok } }, `✓ ${t('applied')} · ${modelApply.note}`)
+                  : modelApply.status === 'error'
+                    ? h('span', { key: 'err', style: { fontSize: '12px', color: T.error } }, modelApply.note)
+                    : h('span', { key: 'n', style: S.hint }, t('modelPickerNote')),
+              ]),
+            ])
+          })(),
+          h('details', { key: 'adv', style: S.details }, [
+            h('summary', { key: 's', style: S.summary }, t('advanced')),
+            h('div', { key: 'g', style: { ...S.grid2, marginTop: '10px' } }, [
+              Field({ key: 'p', label: 'providerId' }, TextInput({ value: form.providerId, onChange: (value) => patchDraft({ providerId: value }) })),
+              Field({ key: 'b', label: 'baseURL' }, TextInput({ value: form.baseURL, onChange: (value) => patchDraft({ baseURL: value }) })),
+              Field({ key: 'k', label: 'apiKeyRef' }, TextInput({ value: form.apiKeyRef, onChange: (value) => patchDraft({ apiKeyRef: value }) })),
+              Field({ key: 'pr', label: 'providers' }, TextInput({ value: form.providersText, onChange: (value) => patchDraft({ providersText: value }) })),
+              Field({ key: 'ms', label: 'maxSamples' }, NumInput({ value: form.maxSamples, min: 1, max: 100, onChange: (value) => patchDraft({ maxSamples: value }) })),
+              Field({ key: 'mse', label: 'maxSessions' }, NumInput({ value: form.maxSessions, min: 1, max: 2000, onChange: (value) => patchDraft({ maxSessions: value }) })),
+              Field({ key: 'us', label: 'usageStaleMs' }, NumInput({ value: form.usageStaleMs, min: 60000, max: 604800000, step: 60000, onChange: (value) => patchDraft({ usageStaleMs: value }) })),
+              Field({ key: 'rl', label: 'rateLimitCooldownMs' }, NumInput({ value: form.rateLimitCooldownMs, min: 1000, max: 3600000, step: 1000, onChange: (value) => patchDraft({ rateLimitCooldownMs: value }) })),
+              Field({ key: 'cr', label: 'consoleRefreshMs' }, NumInput({ value: form.consoleRefreshMs, min: 1000, max: 120000, step: 500, onChange: (value) => patchDraft({ consoleRefreshMs: value }) })),
+              Field({ key: 'cc', label: 'competitorCheckMs' }, NumInput({ value: form.competitorCheckMs, min: 5000, max: 600000, step: 1000, onChange: (value) => patchDraft({ competitorCheckMs: value }) })),
+              Field({ key: 'pt', label: 'poolTtlMs' }, NumInput({ value: form.poolTtlMs, min: 60000, max: 604800000, step: 60000, onChange: (value) => patchDraft({ poolTtlMs: value }) })),
+              Field({ key: 'pm', label: 'poolMaxEntries' }, NumInput({ value: form.poolMaxEntries, min: 1, max: 200, onChange: (value) => patchDraft({ poolMaxEntries: value }) })),
+              Field({ key: 'cs', label: 'catalogSync' }, Switch({ checked: form.catalogSync, onChange: (value) => patchDraft({ catalogSync: value }) })),
+              Field({ key: 'cm', label: 'catalogRefreshMs' }, NumInput({ value: form.catalogRefreshMs, min: 60000, max: 604800000, step: 60000, onChange: (value) => patchDraft({ catalogRefreshMs: value }) })),
+              Field({ key: 'ru', label: 'reportUrl' }, TextInput({ value: form.reportUrl, onChange: (value) => patchDraft({ reportUrl: value }) })),
+              Field({ key: 'rm', label: 'reportRefreshMs' }, NumInput({ value: form.reportRefreshMs, min: 60000, max: 604800000, step: 60000, onChange: (value) => patchDraft({ reportRefreshMs: value }) })),
+              Field({ key: 'sp', label: 'statePath' }, TextInput({ value: form.statePath, onChange: (value) => patchDraft({ statePath: value }) })),
+            ]),
+          ]),
+          h('div', { key: 'act', style: { ...S.row, marginTop: '14px' } }, [
+            Btn({ key: 'save', label: t('saveConfig'), variant: 'primary', onClick: saveConfig }),
+            Btn({ key: 'reset', label: t('resetConfig'), variant: 'ghost', onClick: () => setDraft(null) }),
+            saved === 'saved' ? h('span', { key: 'ok', style: { fontSize: '12px', color: T.ok } }, t('configSaved')) : null,
+            saved === 'saving' ? h('span', { key: 'sv', style: { fontSize: '12px', color: T.muted } }, t('loading')) : null,
+          ]),
+        ]
+
+        blocks.push(ZoneTitle({ key: 'zone-config', title: t('zoneConfig'), hint: t('keyHint') }))
+        blocks.push(Card({ key: 'config', title: `⚙ ${t('configTitle')}`, surface: 'tint', children: configBody }))
+
+        const catalog = data.catalog
+        blocks.push(h('div', { key: 'foot', style: S.foot }, [
+          h('span', { key: 'up' }, `${t('uptime')} ${fmt.ago(data.startedAt, now)}`),
+          catalog ? h('span', { key: 'cat' }, `${t('catalog')}: ${catalog.count} ${t('catalogLine')}`) : null,
+          h('span', { key: 'v', style: { marginLeft: 'auto' } }, `v${data.plugin?.version ?? ''}`),
+        ]))
+
+        return h('div', { style: S.root }, blocks)
+      }
+
+      function Panel(props) {
+        useLocaleRevision(ctx)
+        try {
+          return renderPanel(props)
+        } catch (error) {
+          const message = String(error?.message ?? error).slice(0, 240)
+          return h('div', { style: S.root }, [
+            h('div', { key: 'err', style: S.bannerErr }, `${t('renderFailed')}: ${message}`),
+          ])
+        }
+      }
+      Panel.displayName = 'OpenCodeCacheRouterPanel'
+      return Panel
+    }
+
+    function makeFooter(ctx) {
+      const t = makeT(ctx)
+
+      function Footer({ wide }) {
+        useLocaleRevision(ctx)
+        const status = useStatus()
+        const data = status.data
+        const accounts = data?.accounts ?? []
+        const active = data?.activeAccount
+        const account = accounts.find((entry) => entry.id === active) ?? accounts[0] ?? null
+        const label = account?.label ?? t('autoLabel')
+
+        let tps = null
+        let latestAt = -1
+        for (const session of data?.sessions ?? []) {
+          for (const sample of session.samples ?? []) {
+            if (typeof sample.throughputTps === 'number' && (sample.at ?? 0) > latestAt) {
+              latestAt = sample.at ?? 0
+              tps = sample.throughputTps
+            }
+          }
+        }
+
+        const open = () => {
+          try {
+            ctx.layout?.selectPanel?.('opencode-cache-router')
+          } catch {
+            // Navigation is best effort.
+          }
+        }
+
+        const monthly = account?.usage?.monthly?.pct
+        const tone = typeof monthly === 'number'
+          ? (monthly >= 100 ? T.error : monthly >= 90 ? T.warn : T.ok)
+          : T.idle
+
+        if (wide === false) {
+          return h('button', {
+            type: 'button',
+            title: `${label} · ${t('monthly')} ${fmt.pct(monthly)}`,
+            onClick: open,
+            style: {
+              width: '24px', height: '24px', borderRadius: '50%', border: `1px solid ${T.border}`,
+              background: 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center',
+              justifyContent: 'center', padding: 0,
+            },
+          }, h('i', { style: { ...S.dot, background: tone } }))
+        }
+
+        const quotaRow = (name, pct, kind) => {
+          const color = quotaColor(kind, pct)
+          const width = typeof pct === 'number' && Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0
+          return h('div', {
+            key: name,
+            style: { display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px', color: T.muted },
+          }, [
+            h('span', { key: 'n', style: { width: '24px', flex: 'none', whiteSpace: 'nowrap' } }, name),
+            h('span', {
+              key: 'track',
+              style: {
+                flex: '1 1 auto', height: '6px', borderRadius: '999px', background: T.layer2,
+                border: `1px solid ${T.border}`, overflow: 'hidden', boxSizing: 'border-box',
+              },
+            }, h('span', {
+              key: 'fill',
+              style: {
+                display: 'block', height: '100%', width: `${width}%`,
+                background: color,
+                borderRadius: '999px',
+                transition: 'width .3s',
+              },
+            })),
+            h('span', {
+              key: 'v',
+              style: {
+                width: '28px', flex: 'none', textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+                color: T.text, fontSize: '11px',
+              },
+            }, fmt.pct(pct)),
+          ])
+        }
+
+        return h('button', {
+          type: 'button',
+          title: `${label} · ${typeof tps === 'number' ? `${Math.round(tps)} ${t('tps')}` : '—'}`,
+          onClick: open,
+          style: {
+            display: 'flex', flexDirection: 'column', gap: '9px', width: '100%',
+            boxSizing: 'border-box', padding: '11px 12px', borderRadius: '12px',
+            border: `1px solid ${T.border}`, background: T.layer1, cursor: 'pointer',
+            fontFamily: 'inherit', textAlign: 'left',
+          },
+        }, [
+          h('span', {
+            key: 'head',
+            style: { display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 },
+          }, [
+            h('i', { key: 'd', style: { ...S.dot, background: tone, width: '7px', height: '7px', flex: 'none' } }),
+            h('span', {
+              key: 'name',
+              style: { color: T.text, fontSize: '13px', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+            }, label),
+            h('span', {
+              key: 'speed',
+              style: { marginLeft: 'auto', display: 'flex', alignItems: 'baseline', gap: '2px', flex: 'none' },
+            }, typeof tps === 'number'
+              ? [
+                h('span', { key: 'v', style: { color: T.text, fontSize: '15px', fontWeight: 600, lineHeight: 1, letterSpacing: '-0.02em' } }, String(Math.round(tps))),
+                h('span', { key: 'u', style: { color: T.muted, fontSize: '9.5px' } }, 't/s'),
+              ]
+              : [h('span', { key: 'v', style: { color: T.idle, fontSize: '12px' } }, '—')]),
+          ]),
+          h('span', {
+            key: 'divider',
+            style: { height: '1px', background: T.border, margin: '0 -1px' },
+          }),
+          h('span', { key: 'bars', style: { display: 'flex', flexDirection: 'column', gap: '7px' } }, [
+            quotaRow(t('rollingShort'), account?.usage?.rolling?.pct, 'rolling'),
+            quotaRow(t('weeklyShort'), account?.usage?.weekly?.pct, 'weekly'),
+            quotaRow(t('monthlyShort'), account?.usage?.monthly?.pct, 'monthly'),
+          ]),
+        ])
+      }
+
+      Footer.displayName = 'OpenCodeCacheRouterFooter'
+      return Footer
+    }
+
+    function makeSidebarIcon() {
+      function Icon({ size }) {
+        const edge = typeof size === 'number' ? size : 18
+        return h('svg', {
+          width: edge,
+          height: edge,
+          viewBox: '0 0 24 24',
+          'aria-hidden': true,
+          style: { display: 'block' },
+        }, [
+          h('path', {
+            key: 'route',
+            d: 'M3.5 18 L9.5 12 L13.5 16',
+            fill: 'none',
+            stroke: 'currentColor',
+            strokeWidth: 2,
+            strokeLinecap: 'round',
+            strokeLinejoin: 'round',
+          }),
+          h('circle', { key: 'node', cx: 17.5, cy: 8.5, r: 4, fill: 'none', stroke: 'currentColor', strokeWidth: 2 }),
+          h('path', {
+            key: 'hand',
+            d: 'M17.5 6.6 V9.1 H19.9',
+            fill: 'none',
+            stroke: 'currentColor',
+            strokeWidth: 1.6,
+            strokeLinecap: 'round',
+          }),
+        ])
+      }
+      Icon.displayName = 'OpenCodeCacheRouterIcon'
+      return Icon
+    }
+
+    function makePage(Panel) {
+      function Page() {
+        return h('div', { style: { height: '100%', overflowY: 'auto', boxSizing: 'border-box' } }, h(Panel))
+      }
+      Page.displayName = 'OpenCodeCacheRouterPage'
+      return Page
+    }
+
+    function guard(fn) {
+      try {
+        return fn()
+      } catch (error) {
+        console.warn('opencode-cache-router: registration failed', error)
+        return () => {}
+      }
+    }
+
+    return {
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        ctx.effect(() => {
+          try {
+            return ctx.locale.register(NS, DICT)
+          } catch {
+            return undefined
+          }
+        }, 'opencode-cache-router: locale')
+
+        const t = makeT(ctx)
+        const Panel = makeSection(ctx)
+
+        guard(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section',
+          id: 'opencode-cache-router',
+          order: 22,
+          label: () => t('nav'),
+        }, Panel)))
+
+        guard(() => ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
+          name: 'sidebar.panellist',
+          id: 'opencode-cache-router',
+          order: 20,
+          label: () => t('nav'),
+        }, makeSidebarIcon())))
+
+        guard(() => ctx.slots.inject('main', () => ctx.slots.register({
+          name: 'main',
+          key: 'opencode-cache-router',
+        }, makePage(Panel))))
+
+        guard(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+          name: 'sidebar.footer.action',
+          id: 'opencode-cache-router',
+          order: 5,
+          label: () => t('nav'),
+        }, makeFooter(ctx))))
+      },
+    }
+  },
+})

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OpenCode routing",
+    "description": "Account pool with quota failover plus cache-aware session routing for OpenCode Go: switches subscription before the first token, keeps one routing id warm, and reports quota, cache hit rate, throughput and estimated cost.",
+    "detail": "docs/DETAIL.md"
+  }
+}

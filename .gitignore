@@ -1,0 +1,15 @@
+node_modules/
+*.tgz
+*.tmp
+.opencode-key
+*.key
+state.json
+accounts.json
+settings.json
+*.corrupt-*
+测试密钥.txt
+keys.txt
+.env
+.devtools/
+.DS_Store
+Thumbs.db

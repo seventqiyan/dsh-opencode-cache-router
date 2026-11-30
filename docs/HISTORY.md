@@ -1,0 +1,67 @@
+# 迭代记录（对话与改动对照）
+
+按时间顺序记录每一轮真实反馈、判断与改动，便于接手的人理解「为什么现在长这样」。
+
+## 阶段 1：调研四个仓库
+
+- 读了 `dsh-opencode-go`、`dsh-opencode-routing`、`dsh-opencode-go-router`、`dsh-opencode-session` 的 README、配置、源码结构与测试。
+- 关键发现（来自解包 `app.asar`）：
+  - DSH `0.2.2-rc.5`；pi-ai 已内建 `x-opencode-session`（`opencode-headers.js`），`dsh-opencode-session` 修的问题在本版本已不存在；
+  - 扩展点存在：`llm-pi-ai/request-headers`（同步 waterfall）、`llm/stream`、`webServer`、`settings.mutate`、`credentials.resolve/set`；
+  - pi-ai 内置 `opencode-go` provider（端点 + 模型目录），只需声明 `apiKeyEnv`。（**v1.3.0 实测不成立，见阶段 9**）
+
+## 阶段 2：v0.1 缓存路由（先行验证）
+
+- 交付：路由决策引擎、会话状态持久化、状态接口、设置面板、`scripts/live-check.mjs`。
+- 真实网关四轮：命中率 0% → 47.9% 后保持同一路由 id，不轮换。
+- 由此得到两个校准结论：阈值 50% 太苛刻（满热只有 ~48%）；单次冷就换会抖动 → 改为连续两次。
+
+## 阶段 3：用户要求「四个长处合一」→ v0.2
+
+- 新增：账号池、配额读取、选号、容灾重派、单模型隔离、回退、目录、成本、官方 CSV、左下角卡。
+- 删除：直连 DeepSeek 官方旁路（用户明确不需要）。
+- 首次真实验收：`scripts/live-combined.mjs` 选号到主号（0% vs 37%/52%）、4 轮缓存保持、成本累加、备号未消耗。
+- 事故与修复：`settings.mutate` 写入 `llm-pi-ai` 被拒；根因是条目必须在 profile 用户层，改为「补一行 profile patch 后重试」。
+
+## 阶段 4：视觉重做与事故
+
+- 用户反馈「界面太丑」→ 重做卡片、磁条、磁贴、开关。
+- 事故：用 `<style dangerouslySetInnerHTML>` 注入 CSS，在 Electron 的 Trusted Types/CSP 下抛错，**设置页全白**。
+- 修复：删除所有 innerHTML，改内联样式；面板加 try/catch 兜底；用真实 React + jsdom 冒烟（`.devtools/render-smoke.mjs`）在本地挂载验证。
+- 之后每次 UI 改动都先跑这个冒烟脚本再交付。
+
+## 阶段 5：表单与控件
+
+- 发现「配置里输入框不渲染」：`Field` 是单参数组件，却按旧 `Row` 习惯传第二个参数，控件被丢弃。修复后挂载出 44 个输入框。
+- 开关三轮迭代：小开关 → 深色大开关 → 分段按钮（关｜开）。原因是本主题品牌色为黑色，填充式轨道太抢眼；最终复用区间切换的样式。
+- 账号区简化：从「名称/套餐/凭据引用/密钥」四项减为「名称 + 密钥」，其余自动生成。
+- 已配置密钥的账号增加状态提示（实测 `keyConfigured=True`）。
+- 「应用可见性」增加反馈：应用中 → ✓ 已生效 · N / 红色失败原因；所有按钮加悬停/按下反馈。
+
+## 阶段 6：模型可见性与即时生效
+
+- 增加勾选式模型可见性，写入 provider models。
+- 首次失败被误判为「需要重启」；诊断发现真正原因是 `reasoningEfforts` 必须给线值（`low`/`high`），不能为 `null`。修复后即时生效（`applied:true`）。
+- 增加新模型检测（ETag + id 比对）与自动追加（仅 OpenAI 兼容家族）。
+
+## 阶段 7：Free 通道评估
+
+- 用户要求照搬 go 的 Bun worker 方案。
+- 探测结论：免费模型列表可读，但推理请求直接 `429 FreeUsageLimitError`（带/不带官方 UA 一样）。
+- 结论：无法端到端验证，且与主线无关 → 不做，原因写入 DETAIL。
+
+## 阶段 8：打包与交接
+
+- `pnpm pack` → tgz（79.2 KB）；工程 zip（93.3 KB，40 个文件）；排除密钥、`.devtools`、`node_modules`、`dist`。
+- 补文档：REQUIREMENTS / DESIGN / HISTORY / COMPARISON / HANDOFF。
+
+## 阶段 9：真实安装后连修三处（用户截图报错驱动）
+
+- 现场：插件装进 desktop profile，账号密钥进凭据服务，配额与 CSV 报表都读通（主号 0% / 备号 54%，7 天 7251 次请求）。
+- 报错 `models[2].reasoningEfforts expected false | {…}: string`。根因：网关的档位里有 `none`，而 DSH 只认 `off|minimal|low|medium|high|xhigh|max` 七个键；旧实现把网关 id 原样当键写，**带 `none` 的 6 个模型一律把整个写入打回**（含用户勾的 `hy4`）。改为映射 + 丢弃 + `none → off` 并保留线值 `none`。
+- 修完暴露下一个更根本的错误：`provider "opencode-go" model "hy4" needs an api` / `needs a baseURL`。**pi-ai 1.3.0 根本没有内置 `opencode-go`**，阶段 1 的判断是错的；显式模型列表必须由路由自己声明 `api: openai-completions` 与 `baseURL`。这解释了为什么「目录同步」从上线起就一直 `synced:false`。
+- 连带发现：`catalogSync` 每小时用**全量目录**覆盖用户勾选的可见性；改为 `modelFilter` 非空时不再整体写入。
+- 连带发现：`mirror()` 用 `mirroredAccount` 记忆后，改 `apiKeyRef` 不会重写新引用（同 key 走捷径直接返回），换名后永远 401；改为同时记忆引用名。
+- 连带发现：目录还没拉到时点「应用可见性」，`clean` 为空 → 走成「清空覆盖」，选择器反而变成全量；改为此时直接报错。
+- 补测：86 个用例（新增档位映射、镜像引用、空目录守卫、首轮 header 归类）。
+- 用户要求把选择器里的 `opencode-go` 改成 `OPENCODE-GO路由`：根因是**用户层 patch 的 `config` 整块替换、不深合并**，bundle 里的 `displayName` 被换掉，选择器回退成原始 id。现在 profile 行、`ensureProfileRow`、bundle patch 三处都写 `displayName`，否则插件下次重写行时又会被抹掉。

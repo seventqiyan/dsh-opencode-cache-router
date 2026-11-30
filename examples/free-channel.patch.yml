@@ -1,0 +1,28 @@
+# Opt-in example: OpenCode Free channel.
+#
+# This is NOT enabled by the plugin. It is a separate provider row you install
+# yourself, after deciding that the upstream terms allow the traffic: the free
+# route is the platform's public gateway, not your subscription, and it is
+# rate-limited and may change without notice.
+#
+# What it gives you: a second pi-ai route (`opencode-free`) whose models appear
+# in the picker next to the Go models. The account pool and cache router keep
+# working as usual for the Go route; this route is not quota-managed because it
+# has no quota to read.
+#
+# Apply it as a profile patch overlay:
+#   dsh --profile <profile> --patch ./examples/free-channel.patch.yml
+# or copy the provider block into your profile's cordis.patch.yml under the
+# existing `llm-pi-ai` row.
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      opencode-go:
+        displayName: OpenCode Go
+        apiKeyEnv: OPENCODE_API_KEY
+      opencode-free:
+        displayName: OpenCode Free
+        baseURL: https://opencode.ai/inference/v1
+        api: openai-completions
+        apiKeyEnv: OPENCODE_FREE_API_KEY

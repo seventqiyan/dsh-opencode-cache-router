@@ -1,0 +1,8 @@
+# Normalize to LF in the repository: CI runs on Linux, and the release tarball
+# should not carry CRLF.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.gif binary
+*.zip binary
+*.tgz binary

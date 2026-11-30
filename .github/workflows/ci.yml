@@ -1,0 +1,34 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The plugin targets `engines.node: >=20`; 24 is what it is developed on.
+        node: ['20', '22', '24']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      # No runtime dependencies: the plugin only imports Node built-ins and the
+      # Host libraries DSH itself provides, so there is nothing to install.
+      - name: Syntax check every entry point
+        run: npm run check
+
+      - name: Unit tests
+        run: node --test
+
+      - name: Offline end-to-end acceptance (fake gateway)
+        run: node scripts/live-check.mjs --mock
