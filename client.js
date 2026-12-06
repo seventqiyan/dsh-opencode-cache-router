@@ -36,20 +36,20 @@ window.__ModuleLoader__.load({
     const S = {
       root: {
         minHeight: '360px',
-        maxWidth: '880px',
+        maxWidth: '920px',
         margin: '0 auto',
-        padding: '16px 22px 32px',
+        padding: '20px 24px 36px',
         boxSizing: 'border-box',
         color: T.text,
         fontSize: '13px',
         lineHeight: 1.5,
         display: 'flex',
         flexDirection: 'column',
-        gap: '12px',
+        gap: '14px',
       },
       head: { display: 'flex', alignItems: 'flex-start', gap: '12px' },
-      title: { fontSize: '18px', fontWeight: 600, margin: 0, letterSpacing: '-0.01em' },
-      sub: { color: T.muted, fontSize: '13px', marginTop: '2px' },
+      title: { fontSize: '20px', fontWeight: 600, margin: 0, letterSpacing: '-0.015em' },
+      sub: { color: T.muted, fontSize: '12.5px', marginTop: '3px' },
       pills: { display: 'flex', gap: '6px', flexWrap: 'nowrap', flex: '0 0 auto', justifyContent: 'flex-end' },
       pill: {
         display: 'inline-flex', alignItems: 'center', gap: '6px', height: '24px', padding: '0 10px',
@@ -58,9 +58,27 @@ window.__ModuleLoader__.load({
       },
       dot: { width: '6px', height: '6px', borderRadius: '50%', background: T.ok, flex: 'none', display: 'inline-block' },
       card: {
-        background: T.layer1, border: `1px solid ${T.border}`, borderRadius: '12px',
-        padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '12px',
+        background: T.layer1, border: `1px solid ${T.border}`, borderRadius: '14px',
+        padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px',
       },
+      tabs: {
+        display: 'inline-flex', gap: '2px', padding: '3px', borderRadius: '10px',
+        background: T.layer2, border: `1px solid ${T.border}`, alignSelf: 'flex-start',
+      },
+      tab: {
+        height: '30px', padding: '0 14px', borderRadius: '8px', border: '0', background: 'transparent',
+        color: T.muted, fontSize: '12.5px', fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+      },
+      tabActive: {
+        height: '30px', padding: '0 14px', borderRadius: '8px', border: '0', background: T.layer1,
+        color: T.text, fontSize: '12.5px', fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer',
+        whiteSpace: 'nowrap', boxShadow: '0 1px 2px rgba(0,0,0,.08)',
+      },
+      kpiRow: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' },
+      kpi: { padding: '14px 16px', borderRadius: '14px', background: T.layer1, border: `1px solid ${T.border}`, minWidth: 0 },
+      kpiLabel: { fontSize: '11.5px', color: T.muted, marginBottom: '6px' },
+      kpiValue: { fontSize: '22px', fontWeight: 600, lineHeight: 1.15, letterSpacing: '-0.01em' },
+      kpiHint: { fontSize: '11px', color: T.muted, marginTop: '4px' },
       cardHead: { display: 'flex', alignItems: 'center', gap: '10px', minHeight: '22px' },
       cardTitle: { fontSize: '14px', fontWeight: 600 },
       cardSub: { fontSize: '12px', color: T.muted },
@@ -101,8 +119,8 @@ window.__ModuleLoader__.load({
         transition: 'transform .15s, background .15s',
       },
       account: {
-        border: `1px solid ${T.border}`, borderRadius: '10px', padding: '10px 12px',
-        display: 'flex', flexDirection: 'column', gap: '10px', background: T.base,
+        border: `1px solid ${T.border}`, borderRadius: '12px', padding: '12px 14px',
+        display: 'flex', flexDirection: 'column', gap: '10px', background: 'transparent',
       },
       accountTop: { display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' },
       avatar: {
@@ -181,6 +199,7 @@ window.__ModuleLoader__.load({
         modelNone: 'None',
         modelApply: 'Apply visibility', applying: 'Applying…', applied: 'Applied',
         recentRequests: 'Recent requests', cost: 'Cost', time: 'When',
+        tabOverview: 'Overview', tabAccounts: 'Accounts', tabQuota: 'Quota', tabModels: 'Models', tabConfig: 'Settings',
         modelDrift: 'Picker vs catalog', missing: 'missing', extra: 'extra',
         syncModels: 'Sync list', driftNone: 'in sync',
         keyReady: 'Key stored — paste a new one to replace it.',
@@ -250,6 +269,7 @@ window.__ModuleLoader__.load({
         modelNone: '全不选',
         modelApply: '应用可见性', applying: '应用中…', applied: '已生效',
         recentRequests: '最近请求', cost: '费用', time: '时间',
+        tabOverview: '概览', tabAccounts: '账号', tabQuota: '额度', tabModels: '模型', tabConfig: '设置',
         modelDrift: '选择器 vs 目录', missing: '缺少', extra: '多出',
         syncModels: '同步列表', driftNone: '一致',
         keyReady: '已配置密钥 · 输入新密钥可替换',
@@ -784,6 +804,14 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function Kpi({ key, label, value, hint }) {
+      return h('div', { key, style: S.kpi }, [
+        h('div', { key: 'l', style: S.kpiLabel }, label),
+        h('div', { key: 'v', style: S.kpiValue }, value),
+        hint ? h('div', { key: 'h', style: S.kpiHint }, hint) : null,
+      ])
+    }
+
     function StatePill({ key, state, t }) {
       const label = t(state)
       const tone = state === 'ready' ? 'ok' : state === 'auth-blocked' || state === 'exhausted' ? 'err' : 'warn'
@@ -872,6 +900,7 @@ window.__ModuleLoader__.load({
         const [saved, setSaved] = React.useState(null)
         const [modelSearch, setModelSearch] = React.useState('')
         const [modelApply, setModelApply] = React.useState({ status: 'idle', note: '' })
+        const [tab, setTab] = React.useState('overview')
 
         if (!data) {
           return h('div', { style: S.root }, [
@@ -1004,6 +1033,7 @@ window.__ModuleLoader__.load({
         }
 
         const blocks = []
+        const byTab = { overview: [], accounts: [], quota: [], models: [], advanced: [] }
 
         blocks.push(h('header', { key: 'head', style: { ...S.head, alignItems: 'flex-start' } }, [
           h('div', { key: 'titles', style: { flex: '1 1 auto', minWidth: 0 } }, [
@@ -1107,9 +1137,17 @@ window.__ModuleLoader__.load({
           ]),
         ]))
 
-        blocks.push(ZoneTitle({ key: 'zone-status', title: t('zoneStatus') }))
+        blocks.push(h('div', { key: 'tabs', style: S.tabs }, [
+          [['overview', t('tabOverview')], ['accounts', t('tabAccounts')], ['quota', t('tabQuota')], ['models', t('tabModels')], ['advanced', t('tabConfig')]]
+            .map(([id, label]) => h('button', {
+              key: id,
+              type: 'button',
+              style: tab === id ? S.tabActive : S.tab,
+              onClick: () => setTab(id),
+            }, label)),
+        ]))
 
-        blocks.push(Card({
+        byTab.accounts.push(Card({
           key: 'accounts',
           title: `◎ ${t('accounts')}`,
           sub: String(accounts.length),
@@ -1122,9 +1160,22 @@ window.__ModuleLoader__.load({
             : h('div', { key: 'e', style: S.empty }, t('noTraffic')),
         }))
 
+        // KPI row: the four numbers people open this panel for
+        {
+          const hitValues = sessions.map((session) => session.lastHitPct).filter((value) => typeof value === 'number')
+          const hitAvg = hitValues.length > 0 ? hitValues.reduce((sum, value) => sum + value, 0) / hitValues.length : null
+          const activeLabel = accounts.find((account) => account.id === active)?.label ?? t('autoLabel')
+          byTab.overview.unshift(h('div', { key: 'kpi', style: S.kpiRow }, [
+            Kpi({ key: 'r', label: t('requests'), value: fmt.int(stats.requests ?? 0), hint: `${fmt.int(stats.rotations ?? 0)} ${t('rotations')}` }),
+            Kpi({ key: 'h', label: t('hit'), value: fmt.pct(hitAvg) }),
+            Kpi({ key: 'c', label: t('cost'), value: fmt.usd(data.cost?.costUsd ?? 0), hint: `${fmt.int(data.cost?.samples ?? 0)} ${t('calls')}` }),
+            Kpi({ key: 'a', label: t('current'), value: activeLabel, hint: `${accounts.length} ${t('accounts')}` }),
+          ]))
+        }
+
         // overview: only once something has actually been routed
         const requests = stats.requests ?? 0
-        if (requests > 0) blocks.push(Card({
+        if (requests > 0) byTab.overview.push(Card({
           key: 'overview',
           title: t('overview'),
           sub: t('trafficHint'),
@@ -1169,7 +1220,7 @@ window.__ModuleLoader__.load({
           ])
         })
 
-        blocks.push(Card({
+        byTab.overview.push(Card({
           key: 'sessions',
           title: `≡ ${t('sessions')}`,
           sub: sessions.length > 0 ? String(sessions.length) : undefined,
@@ -1191,7 +1242,7 @@ window.__ModuleLoader__.load({
           .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
           .slice(0, 10)
         if (recentSamples.length > 0) {
-          blocks.push(Card({
+          byTab.overview.push(Card({
             key: 'recent',
             title: `${t('recentRequests')}`,
             sub: String(recentSamples.length),
@@ -1222,7 +1273,7 @@ window.__ModuleLoader__.load({
               `${entry.calls} ${t('calls')} · ${fmt.int((entry.inputTokens ?? 0) + (entry.cacheReadTokens ?? 0) + (entry.outputTokens ?? 0))} ${t('tokens')}`),
             h('span', { key: 'c', style: S.mono }, fmt.usd(entry.costUsd)),
           ]))
-          blocks.push(Card({
+          byTab.quota.push(Card({
             key: 'usage',
             title: `▤ ${t('usage')}`,
             children: [
@@ -1251,7 +1302,7 @@ window.__ModuleLoader__.load({
             h('span', { key: 'x', style: { color: T.muted } }, `${entry.requests} ${t('reportRequests')}`),
             h('span', { key: 'c', style: S.mono }, fmt.usd(entry.costUsd)),
           ]))
-          blocks.push(Card({
+          byTab.quota.push(Card({
             key: 'report',
             title: `$ ${t('report')}`,
             sub: `${t('reportNote')} · ${report.updatedAt ? fmt.ago(report.updatedAt, now) : t('never')}`,
@@ -1326,13 +1377,154 @@ window.__ModuleLoader__.load({
           ]),
         ]))
 
-        const configBody = [
-          h('div', { key: 'accounts' }, [
+        const modelSection = (function modelVisibility() {
+            const allModels = data.catalog?.models ?? []
+            const allIds = allModels.map((model) => model.id)
+            const visible = new Set(
+              Array.isArray(form.models) && form.models !== null
+                ? form.models
+                : allIds,
+            )
+            const needle = modelSearch.trim().toLowerCase()
+            const filtered = needle === ''
+              ? allModels
+              : allModels.filter((model) => model.id.toLowerCase().includes(needle)
+                || String(model.name ?? '').toLowerCase().includes(needle))
+            const toggle = (id) => {
+              const next = new Set(visible)
+              if (next.has(id)) next.delete(id)
+              else next.add(id)
+              patchDraft({ models: [...next] })
+            }
+            const applyVisibility = async () => {
+              const ids = [...visible].filter((id) => allIds.includes(id))
+              const payload = ids.length === allIds.length ? [] : ids
+              setModelApply({ status: 'busy', note: '' })
+              try {
+                const response = await fetch(STATUS_PATH, {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({ action: 'models', selected: payload }),
+                })
+                const body = await response.json().catch(() => null)
+                if (!response.ok) throw new Error(body?.message ?? `HTTP ${response.status}`)
+                if (body?.applied === false) throw new Error(body?.reason ?? 'not applied')
+                setModelApply({ status: 'done', note: `${body?.count ?? ids.length}` })
+                await statusStore.refresh()
+                setTimeout(() => setModelApply({ status: 'idle', note: '' }), 2500)
+              } catch (error) {
+                setModelApply({ status: 'error', note: String(error?.message ?? error).slice(0, 160) })
+              }
+            }
+            const newIds = Array.isArray(data.catalog?.newIds) ? data.catalog.newIds : []
+            return h('div', { key: 'models' }, [
+              h('div', { key: 'head', style: { display: 'flex', alignItems: 'baseline', gap: '8px', margin: '16px 0 4px' } }, [
+                h('span', { key: 't', style: S.cardTitle }, t('modelVisibility')),
+                h('span', { key: 'c', style: S.hint }, `${visible.size} / ${allIds.length}`),
+                h('span', { key: 'a', style: { marginLeft: 'auto', display: 'flex', gap: '6px' } }, [
+                  h(Btn, { key: 'all', label: t('modelAll'), onClick: () => patchDraft({ models: allIds }) }),
+                  h(Btn, { key: 'none', label: t('modelNone'), onClick: () => patchDraft({ models: [] }) }),
+                ]),
+              ]),
+              newIds.length > 0
+                ? h('div', {
+                  key: 'new',
+                  style: { ...S.bannerWarn, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
+                }, [
+                  h('span', { key: 't' }, `${t('newModels')} · ${newIds.length}`),
+                  h('span', {
+                    key: 'ids',
+                    style: { ...S.hint, flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+                  }, newIds.join(', ')),
+                  h(Btn, {
+                    key: 'add',
+                    label: t('addNewModels'),
+                    onClick: () => {
+                      const base = Array.isArray(form.models) && form.models !== null ? form.models : allIds
+                      const payload = [...new Set([...base, ...newIds])]
+                      void statusStore.act({ action: 'models', selected: payload })
+                    },
+                  }),
+                ])
+                : null,
+              (function driftLine() {
+                const drift = data.catalog?.drift
+                if (!drift) return null
+                const parts = []
+                if (drift.explicit) {
+                  parts.push(`${drift.provider ?? 0} / ${drift.catalog ?? 0}`)
+                  if ((drift.missing ?? []).length > 0) parts.push(`${t('missing')} ${drift.missing.length}`)
+                  if ((drift.extra ?? []).length > 0) parts.push(`${t('extra')} ${drift.extra.length}`)
+                } else {
+                  parts.push(t('driftNone'))
+                }
+                return h('div', { key: 'drift', style: { ...S.hint, display: 'flex', alignItems: 'center', gap: '8px', margin: '2px 0 6px', flexWrap: 'wrap' } }, [
+                  h('span', { key: 't' }, `${t('modelDrift')} · ${parts.join(' · ')}`),
+                  drift.explicit && ((drift.missing ?? []).length > 0 || (drift.extra ?? []).length > 0)
+                    ? Btn({
+                      key: 'sync',
+                      label: t('syncModels'),
+                      onClick: () => void statusStore.act({ action: 'sync-models' }),
+                    })
+                    : null,
+                ])
+              })(),
+              h('div', { key: 'hint', style: S.hint }, t('modelHint')),
+              h('div', { key: 'search', style: { margin: '8px 0 6px' } }, TextInput({
+                value: modelSearch,
+                placeholder: t('modelSearch'),
+                onChange: setModelSearch,
+              })),
+              h('div', {
+                key: 'list',
+                style: {
+                  display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                  gap: '0 16px', maxHeight: '240px', overflowY: 'auto',
+                  border: `1px solid ${T.border}`, borderRadius: '8px', padding: '6px 10px',
+                },
+              }, filtered.length === 0
+                ? [h('span', { key: 'e', style: S.hint }, t('modelEmpty'))]
+                : filtered.map((model) => h('label', {
+                  key: model.id,
+                  style: { display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', padding: '3px 0', cursor: 'pointer', minWidth: 0 },
+                }, [
+                  h('input', {
+                    key: 'i',
+                    type: 'checkbox',
+                    checked: visible.has(model.id),
+                    onChange: () => toggle(model.id),
+                  }),
+                  h('span', { key: 'id', style: { ...S.mono, color: T.text, overflow: 'hidden', textOverflow: 'ellipsis' } }, model.id),
+                  h('span', { key: 'price', style: { ...S.hint, flex: 'none' } },
+                    model.cost?.input != null ? `${model.cost.input}/${model.cost.output ?? '-'}` : ''),
+                  h('span', { key: 'ctx', style: { ...S.hint, marginLeft: 'auto', flex: 'none' } },
+                    model.contextWindow ? `${Math.round(model.contextWindow / 1000)}k` : ''),
+                ]))),
+              h('div', { key: 'apply', style: { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' } }, [
+                Btn({
+                  key: 'a',
+                  label: modelApply.status === 'busy' ? t('applying') : t('modelApply'),
+                  variant: 'primary',
+                  disabled: modelApply.status === 'busy',
+                  onClick: () => void applyVisibility(),
+                }),
+                modelApply.status === 'done'
+                  ? h('span', { key: 'ok', style: { fontSize: '12px', color: T.ok } }, `✓ ${t('applied')} · ${modelApply.note}`)
+                  : modelApply.status === 'error'
+                    ? h('span', { key: 'err', style: { fontSize: '12px', color: T.error } }, modelApply.note)
+                    : h('span', { key: 'n', style: S.hint }, t('modelPickerNote')),
+              ]),
+            ])
+          })()
+
+        const accountSettingsSection = h('div', { key: 'accounts' }, [
             h('div', { key: 't', style: { ...S.cardTitle, marginBottom: '4px' } }, t('groupAccounts')),
             h('div', { key: 'h', style: { ...S.hint, marginBottom: '8px' } }, t('keyHint')),
             ...accountEditor,
             h('div', { key: 'add', style: { marginTop: '8px' } }, Btn({ label: `+ ${t('addAccount')}`, onClick: addAccount })),
-          ]),
+          ])
+
+        const configBody = [
           h('div', {
             key: 'groups',
             style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '0 18px' },
@@ -1512,145 +1704,6 @@ window.__ModuleLoader__.load({
             ]),
           ]),
           ]),
-          (function modelVisibility() {
-            const allModels = data.catalog?.models ?? []
-            const allIds = allModels.map((model) => model.id)
-            const visible = new Set(
-              Array.isArray(form.models) && form.models !== null
-                ? form.models
-                : allIds,
-            )
-            const needle = modelSearch.trim().toLowerCase()
-            const filtered = needle === ''
-              ? allModels
-              : allModels.filter((model) => model.id.toLowerCase().includes(needle)
-                || String(model.name ?? '').toLowerCase().includes(needle))
-            const toggle = (id) => {
-              const next = new Set(visible)
-              if (next.has(id)) next.delete(id)
-              else next.add(id)
-              patchDraft({ models: [...next] })
-            }
-            const applyVisibility = async () => {
-              const ids = [...visible].filter((id) => allIds.includes(id))
-              const payload = ids.length === allIds.length ? [] : ids
-              setModelApply({ status: 'busy', note: '' })
-              try {
-                const response = await fetch(STATUS_PATH, {
-                  method: 'POST',
-                  headers: { 'content-type': 'application/json' },
-                  body: JSON.stringify({ action: 'models', selected: payload }),
-                })
-                const body = await response.json().catch(() => null)
-                if (!response.ok) throw new Error(body?.message ?? `HTTP ${response.status}`)
-                if (body?.applied === false) throw new Error(body?.reason ?? 'not applied')
-                setModelApply({ status: 'done', note: `${body?.count ?? ids.length}` })
-                await statusStore.refresh()
-                setTimeout(() => setModelApply({ status: 'idle', note: '' }), 2500)
-              } catch (error) {
-                setModelApply({ status: 'error', note: String(error?.message ?? error).slice(0, 160) })
-              }
-            }
-            const newIds = Array.isArray(data.catalog?.newIds) ? data.catalog.newIds : []
-            return h('div', { key: 'models' }, [
-              h('div', { key: 'head', style: { display: 'flex', alignItems: 'baseline', gap: '8px', margin: '16px 0 4px' } }, [
-                h('span', { key: 't', style: S.cardTitle }, t('modelVisibility')),
-                h('span', { key: 'c', style: S.hint }, `${visible.size} / ${allIds.length}`),
-                h('span', { key: 'a', style: { marginLeft: 'auto', display: 'flex', gap: '6px' } }, [
-                  h(Btn, { key: 'all', label: t('modelAll'), onClick: () => patchDraft({ models: allIds }) }),
-                  h(Btn, { key: 'none', label: t('modelNone'), onClick: () => patchDraft({ models: [] }) }),
-                ]),
-              ]),
-              newIds.length > 0
-                ? h('div', {
-                  key: 'new',
-                  style: { ...S.bannerWarn, display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' },
-                }, [
-                  h('span', { key: 't' }, `${t('newModels')} · ${newIds.length}`),
-                  h('span', {
-                    key: 'ids',
-                    style: { ...S.hint, flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-                  }, newIds.join(', ')),
-                  h(Btn, {
-                    key: 'add',
-                    label: t('addNewModels'),
-                    onClick: () => {
-                      const base = Array.isArray(form.models) && form.models !== null ? form.models : allIds
-                      const payload = [...new Set([...base, ...newIds])]
-                      void statusStore.act({ action: 'models', selected: payload })
-                    },
-                  }),
-                ])
-                : null,
-              (function driftLine() {
-                const drift = data.catalog?.drift
-                if (!drift) return null
-                const parts = []
-                if (drift.explicit) {
-                  parts.push(`${drift.provider ?? 0} / ${drift.catalog ?? 0}`)
-                  if ((drift.missing ?? []).length > 0) parts.push(`${t('missing')} ${drift.missing.length}`)
-                  if ((drift.extra ?? []).length > 0) parts.push(`${t('extra')} ${drift.extra.length}`)
-                } else {
-                  parts.push(t('driftNone'))
-                }
-                return h('div', { key: 'drift', style: { ...S.hint, display: 'flex', alignItems: 'center', gap: '8px', margin: '2px 0 6px', flexWrap: 'wrap' } }, [
-                  h('span', { key: 't' }, `${t('modelDrift')} · ${parts.join(' · ')}`),
-                  drift.explicit && ((drift.missing ?? []).length > 0 || (drift.extra ?? []).length > 0)
-                    ? Btn({
-                      key: 'sync',
-                      label: t('syncModels'),
-                      onClick: () => void statusStore.act({ action: 'sync-models' }),
-                    })
-                    : null,
-                ])
-              })(),
-              h('div', { key: 'hint', style: S.hint }, t('modelHint')),
-              h('div', { key: 'search', style: { margin: '8px 0 6px' } }, TextInput({
-                value: modelSearch,
-                placeholder: t('modelSearch'),
-                onChange: setModelSearch,
-              })),
-              h('div', {
-                key: 'list',
-                style: {
-                  display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                  gap: '0 16px', maxHeight: '240px', overflowY: 'auto',
-                  border: `1px solid ${T.border}`, borderRadius: '8px', padding: '6px 10px',
-                },
-              }, filtered.length === 0
-                ? [h('span', { key: 'e', style: S.hint }, t('modelEmpty'))]
-                : filtered.map((model) => h('label', {
-                  key: model.id,
-                  style: { display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px', padding: '3px 0', cursor: 'pointer', minWidth: 0 },
-                }, [
-                  h('input', {
-                    key: 'i',
-                    type: 'checkbox',
-                    checked: visible.has(model.id),
-                    onChange: () => toggle(model.id),
-                  }),
-                  h('span', { key: 'id', style: { ...S.mono, color: T.text, overflow: 'hidden', textOverflow: 'ellipsis' } }, model.id),
-                  h('span', { key: 'price', style: { ...S.hint, flex: 'none' } },
-                    model.cost?.input != null ? `${model.cost.input}/${model.cost.output ?? '-'}` : ''),
-                  h('span', { key: 'ctx', style: { ...S.hint, marginLeft: 'auto', flex: 'none' } },
-                    model.contextWindow ? `${Math.round(model.contextWindow / 1000)}k` : ''),
-                ]))),
-              h('div', { key: 'apply', style: { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '8px' } }, [
-                Btn({
-                  key: 'a',
-                  label: modelApply.status === 'busy' ? t('applying') : t('modelApply'),
-                  variant: 'primary',
-                  disabled: modelApply.status === 'busy',
-                  onClick: () => void applyVisibility(),
-                }),
-                modelApply.status === 'done'
-                  ? h('span', { key: 'ok', style: { fontSize: '12px', color: T.ok } }, `✓ ${t('applied')} · ${modelApply.note}`)
-                  : modelApply.status === 'error'
-                    ? h('span', { key: 'err', style: { fontSize: '12px', color: T.error } }, modelApply.note)
-                    : h('span', { key: 'n', style: S.hint }, t('modelPickerNote')),
-              ]),
-            ])
-          })(),
           h('details', { key: 'adv', style: S.details }, [
             h('summary', { key: 's', style: S.summary }, t('advanced')),
             h('div', { key: 'g', style: { ...S.grid2, marginTop: '10px' } }, [
@@ -1681,10 +1734,32 @@ window.__ModuleLoader__.load({
           ]),
         ]
 
-        blocks.push(ZoneTitle({ key: 'zone-config', title: t('zoneConfig'), hint: t('keyHint') }))
-        blocks.push(Card({ key: 'config', title: `⚙ ${t('configTitle')}`, surface: 'tint', children: configBody }))
+        byTab.advanced.push(Card({ key: 'config', title: `⚙ ${t('configTitle')}`, children: configBody }))
 
         const catalog = data.catalog
+        byTab.accounts.push(Card({
+          key: 'accountSettings',
+          title: `${t('groupAccounts')}`,
+          sub: t('keyHint'),
+          children: [accountSettingsSection],
+        }))
+
+        byTab.models.push(Card({
+          key: 'modelSettings',
+          title: `≣ ${t('modelVisibility')}`,
+          children: [modelSection],
+        }))
+
+        // Render every panel once and toggle visibility: switching tabs is then
+        // instant, and nothing loses its local state when the user comes back.
+        for (const id of ['overview', 'accounts', 'quota', 'models', 'advanced']) {
+          if (byTab[id].length === 0) continue
+          blocks.push(h('div', {
+            key: `panel-${id}`,
+            style: { display: tab === id ? 'contents' : 'none' },
+          }, byTab[id]))
+        }
+
         blocks.push(h('div', { key: 'foot', style: S.foot }, [
           h('span', { key: 'up' }, `${t('uptime')} ${fmt.ago(data.startedAt, now)}`),
           catalog ? h('span', { key: 'cat' }, `${t('catalog')}: ${catalog.count} ${t('catalogLine')}`) : null,

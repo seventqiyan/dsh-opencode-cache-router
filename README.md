@@ -76,10 +76,10 @@ reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
-或用仓库根目录打出的 `dsh-opencode-cache-router-0.3.0.tgz` 离线安装：
+或用仓库根目录打出的 `dsh-opencode-cache-router-0.3.1.tgz` 离线安装：
 
 ```sh
-dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.3.0.tgz
+dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.3.1.tgz
 ```
 
 也可以在 DSH 里 **插件 → 添加插件** 填入上述路径，启用后刷新页面。
@@ -210,6 +210,7 @@ client.js             浏览器端设置分区与额度卡
 - [与参考插件的对比](docs/COMPARISON.md)
 - [功能汇总去重](docs/FEATURE-MATRIX.md)
 - [生态全面对比](docs/ECOSYSTEM-REVIEW.md)
+- [设置界面改版说明](docs/UI-DESIGN.md)
 - [代码审计报告](docs/CODE-AUDIT.md)
 
 ---
