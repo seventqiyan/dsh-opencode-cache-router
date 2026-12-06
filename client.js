@@ -1237,13 +1237,7 @@ window.__ModuleLoader__.load({
         }
 
         // accounts
-        const highlightOf = (isActive) => isActive
-          ? {
-            background: 'color-mix(in srgb, ' + T.brand + ' 7%, transparent)',
-            borderLeft: '3px solid ' + T.brand,
-            paddingLeft: '11px',
-          }
-          : {}
+        const highlightOf = (isActive) => isActive ? { border: `1px solid ${T.border2}` } : {}
         const quotaBox = (key, label, window, kind) => h('div', {
           key,
           style: {
@@ -1680,7 +1674,7 @@ window.__ModuleLoader__.load({
           const configured = keyConfiguredOf(account.id)
           return h('div', {
             key: account.id,
-            style: { ...S.account, gap: '10px', ...highlightOf(account.id === active) },
+            style: { ...S.account, gap: '10px' },
           }, [
             h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
               h('span', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
