@@ -72,8 +72,9 @@ window.__ModuleLoader__.load({
       },
       tabActive: {
         flex: '1 1 0', minWidth: 0, height: '30px', padding: '0 8px', borderRadius: '8px', border: '0',
-        background: T.layer1, color: T.text, fontSize: '12.5px', fontWeight: 600, fontFamily: 'inherit',
-        cursor: 'pointer', whiteSpace: 'nowrap', textAlign: 'center', boxShadow: '0 1px 2px rgba(0,0,0,.08)',
+        // Same treatment as the switch segments: solid brand fill, inverted text.
+        background: T.brand, color: T.base, fontSize: '12.5px', fontWeight: 600, fontFamily: 'inherit',
+        cursor: 'pointer', whiteSpace: 'nowrap', textAlign: 'center',
       },
       kpiRow: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' },
       kpi: { padding: '14px 16px', borderRadius: '14px', background: T.layer2, border: `1px solid ${T.border}`, minWidth: 0 },
