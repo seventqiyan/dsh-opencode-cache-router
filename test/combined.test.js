@@ -513,3 +513,30 @@ test('quotaSnapshot exposes the windows used for polling', async (t) => {
   assert.equal(snapshot.main.weekly.pct, 50)
   await store.dispose()
 })
+
+test('a corrupted state file cannot crash the cost rollup', () => {
+  const summary = summarizeUsage({
+    s1: { samples: [null, 'x', { model: null, inputTokens: NaN, cacheReadTokens: -5, outputTokens: 'y' }] },
+    s2: null,
+    s3: { samples: [{ model: 'deepseek-v4.1-flash', inputTokens: 10, cacheReadTokens: 5, outputTokens: 2 }] },
+  }, normalizeConfig({}))
+  assert.ok(Number.isFinite(summary.costUsd))
+  assert.ok(Array.isArray(summary.byModel))
+})
+
+test('handleHeaders accepts a plain object as well as a Headers instance', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cache-router-headers-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const store = createState({ path: join(dir, 'state.json'), maxSessions: 4 })
+  const router = createRouter({
+    config: normalizeConfig({ accounts: ACCOUNTS }),
+    store,
+    credentials: { async resolve() { return { value: 'k', source: 'test' } }, async set() {} },
+    usageFetcher: async () => ({ usage: null }),
+    llmStream: () => (async function* () {})(),
+    now: () => NOW,
+  })
+  const decision = router.handleHeaders({ 'x-opencode-session': 'plain-object-session' }, { sessionId: 'plain-object-session' })
+  assert.ok(decision && typeof decision === 'object')
+  store.dispose()
+})

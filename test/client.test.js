@@ -112,7 +112,9 @@ async function loadPanel({ payload, fetchImpl }) {
       },
     }
     loaded.apply(ctx)
-    return captured.find((entry) => entry.options?.name === 'settings.section') ?? captured[0]
+    const section = captured.find((entry) => entry.options?.name === 'settings.section') ?? captured[0]
+    if (section) section.all = captured
+    return section
   } finally {
     globalThis.window = previousWindow
   }
@@ -337,4 +339,50 @@ test('the active account is rendered first among the account cards', async () =>
   })
   const text = textOf(await renderSettled(registration))
   assert.ok(text.indexOf('Main') < text.indexOf('Backup'), 'the active account should come first')
+})
+
+test('the sidebar quota card survives switching to an account with an alert', async () => {
+  const now = Date.now()
+  const base = {
+    plan: 'go', state: 'ready', enabled: true, keyConfigured: true, checkedAt: now,
+    usage: {
+      rolling: { pct: 10, resetsAt: new Date(now + 3_600_000).toISOString() },
+      weekly: { pct: 60, resetsAt: new Date(now + 86_400_000).toISOString() },
+      monthly: { pct: 95, resetsAt: new Date(now + 7 * 86_400_000).toISOString() },
+    },
+    history: [], projection: {},
+  }
+  const registration = await loadPanel({
+    payload: {
+      ...baseStatus,
+      activeAccount: 'backup',
+      accounts: [
+        { ...base, id: 'main', label: 'Main', alert: null },
+        { ...base, id: 'backup', label: 'Backup', alert: { level: 'crit', window: 'monthly', pct: 95, etaMs: null } },
+      ],
+    },
+  })
+  const footer = registration.all.find((entry) => entry.options?.name === 'sidebar.footer.action')
+  assert.ok(footer, 'footer slot must be registered')
+  footer.component({ wide: true })
+  await flush()
+  const wide = textOf(footer.component({ wide: true }))
+  assert.ok(wide.includes('Backup'))
+  assert.ok(wide.includes('‹'))
+})
+
+test('corrupted status payloads degrade instead of blanking the panel', async () => {
+  const registration = await loadPanel({
+    payload: {
+      ...baseStatus,
+      accounts: [null, { id: null, label: 9, usage: { rolling: { pct: 'x' }, weekly: null }, history: 'nope', alert: { level: 'weird' } }],
+      sessions: [null, { id: null, samples: [null, { at: 'x', hitPct: 'y' }] }],
+      catalog: { models: [null, { id: null }], drift: { missing: 'x' }, newIds: 'nope' },
+      report: { data: { byDay: [null, { day: null, costUsd: 'x' }], byModel: null } },
+      update: { available: true, latest: null, url: 'javascript:alert(1)', command: 42 },
+    },
+  })
+  const text = textOf(await renderSettled(registration))
+  assert.ok(!text.includes('failed to render'), text.slice(0, 200))
+  assert.ok(!text.toLowerCase().includes('javascript:'), 'non-http(s) update links must be dropped')
 })

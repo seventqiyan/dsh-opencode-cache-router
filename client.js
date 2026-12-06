@@ -190,7 +190,7 @@ window.__ModuleLoader__.load({
     const DICT = {
       en: {
         nav: 'OpenCode routing', title: 'OpenCode routing',
-        subtitle: 'Picks the account, keeps the prompt cache warm, and fails over before the first token.',
+        subtitle: 'Picks the account, keeps the cache warm, and retries on failure.',
         mode: 'Mode', modeEnabled: 'Routing on', modeObserve: 'Observe only', modeDryRun: 'Dry run',
         modeLabel: 'Take over the header',
         modeHintShort: 'On: really rewrites the header. Off: observe only. Dry run stays in Configuration.',
@@ -214,6 +214,8 @@ window.__ModuleLoader__.load({
         fallbackOrder: 'Fallback order', moveUp: 'Move up', moveDown: 'Move down',
         keyReadyShort: 'Key stored', keyMissingShort: 'No key', keyUnknown: 'Checking…',
         unsaved: 'unsaved', newAccountHint: 'Save the account to fetch its quota.',
+        refreshNow: 'Refresh now', catalogUpdated: 'catalog updated', useThisAccount: 'Use', switchTo: 'Switch',
+        unsavedChanges: 'Unsaved changes — press Save to apply.',
         updateAvailable: 'New version', updateView: 'View release', updateCopy: 'Copy install command', updateCopied: 'Copied', updateLater: 'Later',
         errInvalidKey: 'API key is invalid or revoked', errNotSubscribed: 'This account has no OpenCode Go subscription',
         errAuth: 'Authentication failed', errQuota: 'Quota exhausted', errRateLimit: 'Rate limited',
@@ -273,7 +275,7 @@ window.__ModuleLoader__.load({
       },
       zh: {
         nav: 'OpenCode 路由', title: 'OpenCode 路由',
-        subtitle: '自动选择账号、维护提示缓存命中，首字前失败会换号重试。',
+        subtitle: '自动选号、缓存保温，出错自动换号重试。',
         mode: '模式', modeEnabled: '路由生效', modeObserve: '仅观测', modeDryRun: '演练',
         modeLabel: '接管请求头',
         modeHintShort: '开：真正接管请求头；关：只看不改。演练仍在下方配置里选。',
@@ -297,6 +299,8 @@ window.__ModuleLoader__.load({
         fallbackOrder: '回退顺序', moveUp: '上移', moveDown: '下移',
         keyReadyShort: '已配置密钥', keyMissingShort: '未配置密钥', keyUnknown: '检测中…',
         unsaved: '未保存', newAccountHint: '保存后会读取该账号的额度。',
+        refreshNow: '立即刷新', catalogUpdated: '目录更新于', useThisAccount: '用此号', switchTo: '切到此号',
+        unsavedChanges: '有未保存的修改，点「保存」后生效。',
         updateAvailable: '有新版本', updateView: '查看更新', updateCopy: '复制安装命令', updateCopied: '已复制', updateLater: '以后再说',
         errInvalidKey: '密钥无效或已被撤销', errNotSubscribed: '该账号未订阅 OpenCode Go',
         errAuth: '认证失败', errQuota: '额度耗尽', errRateLimit: '触发限流',
@@ -844,7 +848,7 @@ window.__ModuleLoader__.load({
     }
 
     function TrendChart({ accountLabel, windowLabel, history, windowKey, now, resetsAt, projection, currentPct, t }) {
-      const points = (history ?? []).filter((point) => point && typeof point[windowKey] === 'number')
+      const points = (Array.isArray(history) ? history : []).filter((point) => point && typeof point[windowKey] === 'number')
       if (points.length < 2) return h('div', { style: S.empty }, t('trendEmpty'))
       const last = points[points.length - 1]
       const pct = typeof currentPct === 'number' ? currentPct : last[windowKey]
@@ -957,6 +961,161 @@ window.__ModuleLoader__.load({
       ]))
     }
 
+    // Defensive view of the status document: a corrupted state file or a
+    // partial payload must degrade the panel, never blank it out.
+    function asArray(value) { return Array.isArray(value) ? value : [] }
+    function asObject(value) { return value && typeof value === 'object' && !Array.isArray(value) ? value : null }
+    function numOrNull(value) { return typeof value === 'number' && Number.isFinite(value) ? value : null }
+    function strOrNull(value) { return typeof value === 'string' ? value : null }
+    function safeWindow(value) {
+      const window = asObject(value)
+      if (!window) return null
+      return { pct: numOrNull(window.pct), resetsAt: strOrNull(window.resetsAt), status: strOrNull(window.status) }
+    }
+    function safeUsage(value) {
+      const usage = asObject(value)
+      if (!usage) return null
+      return { rolling: safeWindow(usage.rolling), weekly: safeWindow(usage.weekly), monthly: safeWindow(usage.monthly) }
+    }
+    function safeProjection(value) {
+      const projection = asObject(value)
+      if (!projection) return {}
+      const out = {}
+      for (const key of ['rolling', 'weekly', 'monthly']) {
+        const entry = asObject(projection[key])
+        if (!entry) continue
+        out[key] = { pct: numOrNull(entry.pct), ratePerHour: numOrNull(entry.ratePerHour), etaMs: numOrNull(entry.etaMs) }
+      }
+      return out
+    }
+    function safeAlert(value) {
+      const alert = asObject(value)
+      if (!alert) return null
+      const level = alert.level === 'crit' ? 'crit' : alert.level === 'warn' ? 'warn' : null
+      if (level === null) return null
+      return { level, window: strOrNull(alert.window) ?? 'unknown', pct: numOrNull(alert.pct) ?? 0, etaMs: numOrNull(alert.etaMs) }
+    }
+    function safeSample(value) {
+      const sample = asObject(value)
+      if (!sample) return null
+      return {
+        at: numOrNull(sample.at), model: strOrNull(sample.model), hitPct: numOrNull(sample.hitPct),
+        ttftMs: numOrNull(sample.ttftMs), throughputTps: numOrNull(sample.throughputTps),
+        inputTokens: numOrNull(sample.inputTokens) ?? 0, cacheReadTokens: numOrNull(sample.cacheReadTokens) ?? 0,
+        outputTokens: numOrNull(sample.outputTokens) ?? 0, costUsd: numOrNull(sample.costUsd),
+      }
+    }
+    function safeAccount(value, index) {
+      const account = asObject(value)
+      if (!account) return null
+      const id = strOrNull(account.id) || 'account-' + (index + 1)
+      return {
+        id, label: strOrNull(account.label) || id, plan: strOrNull(account.plan) ?? 'go',
+        enabled: account.enabled !== false, state: strOrNull(account.state) ?? 'ready',
+        keyConfigured: typeof account.keyConfigured === 'boolean' ? account.keyConfigured : null,
+        usedPct: numOrNull(account.usedPct), checkedAt: numOrNull(account.checkedAt),
+        usage: safeUsage(account.usage), alert: safeAlert(account.alert),
+        errorCode: strOrNull(account.errorCode), lastError: strOrNull(account.lastError),
+        history: asArray(account.history)
+          .filter((point) => asObject(point) !== null && numOrNull(point.at) !== null)
+          .map((point) => ({ at: numOrNull(point.at), rolling: numOrNull(point.rolling), weekly: numOrNull(point.weekly), monthly: numOrNull(point.monthly) })),
+        projection: safeProjection(account.projection),
+      }
+    }
+    function safeSession(value, index) {
+      const session = asObject(value)
+      if (!session) return null
+      return {
+        id: strOrNull(session.id) || 'session-' + (index + 1), account: strOrNull(session.account),
+        routeId: strOrNull(session.routeId), rotations: numOrNull(session.rotations) ?? 0,
+        lastRotateAt: numOrNull(session.lastRotateAt), lastHitPct: numOrNull(session.hitPct ?? session.lastHitPct),
+        lastDecision: asObject(session.lastDecision),
+        samples: asArray(session.samples).map(safeSample).filter(Boolean),
+      }
+    }
+    function safeDrift(value) {
+      const drift = asObject(value)
+      if (!drift) return null
+      return {
+        explicit: drift.explicit === true, catalog: numOrNull(drift.catalog), provider: numOrNull(drift.provider),
+        missing: asArray(drift.missing).filter((id) => typeof id === 'string'),
+        extra: asArray(drift.extra).filter((id) => typeof id === 'string'),
+        checkedAt: numOrNull(drift.checkedAt), error: strOrNull(drift.error),
+      }
+    }
+    function safeReport(value) {
+      const report = asObject(value)
+      if (!report) return null
+      const data = asObject(report.data)
+      return {
+        range: strOrNull(report.range) ?? '7d', updatedAt: numOrNull(report.updatedAt), error: strOrNull(report.error),
+        data: data ? {
+          requests: numOrNull(data.requests) ?? 0,
+          inputTokens: numOrNull(data.inputTokens) ?? 0,
+          outputTokens: numOrNull(data.outputTokens) ?? 0,
+          cacheReadTokens: numOrNull(data.cacheReadTokens) ?? 0,
+          costUsd: numOrNull(data.costUsd) ?? 0,
+          byDay: asArray(data.byDay).filter((entry) => asObject(entry) !== null).map((entry) => ({ day: strOrNull(entry.day) ?? '', requests: numOrNull(entry.requests) ?? 0, costUsd: numOrNull(entry.costUsd) ?? 0 })),
+          byModel: asArray(data.byModel).filter((entry) => asObject(entry) !== null).map((entry) => ({ model: strOrNull(entry.model) ?? 'unknown', requests: numOrNull(entry.requests) ?? 0, costUsd: numOrNull(entry.costUsd) ?? 0 })),
+        } : null,
+      }
+    }
+    function safeUrl(value) {
+      const url = strOrNull(value)
+      if (url === null) return null
+      return /^https?:\/\//i.test(url) ? url : null
+    }
+    function sanitizeStatus(value) {
+      const data = asObject(value) ?? {}
+      const config = asObject(data.config) ?? {}
+      const catalog = asObject(data.catalog)
+      const cost = asObject(data.cost)
+      const update = asObject(data.update)
+      return {
+        ...data,
+        effectiveMode: strOrNull(data.effectiveMode) ?? strOrNull(data.mode) ?? 'enabled',
+        mode: strOrNull(data.mode) ?? 'enabled',
+        config: {
+          ...config,
+          providers: asArray(config.providers).filter((id) => typeof id === 'string'),
+          modelFilter: asArray(config.modelFilter).filter((id) => typeof id === 'string'),
+          accounts: asArray(config.accounts).filter((entry) => asObject(entry) !== null),
+          fallback: asObject(config.fallback) ?? {},
+        },
+        stats: {
+          requests: numOrNull(asObject(data.stats)?.requests) ?? 0,
+          rotations: numOrNull(asObject(data.stats)?.rotations) ?? 0,
+          keeps: numOrNull(asObject(data.stats)?.keeps) ?? 0,
+          creates: numOrNull(asObject(data.stats)?.creates) ?? 0,
+          passes: numOrNull(asObject(data.stats)?.passes) ?? 0,
+          byReason: asObject(asObject(data.stats)?.byReason) ?? {},
+        },
+        accounts: asArray(data.accounts).map(safeAccount).filter(Boolean),
+        sessions: asArray(data.sessions).map(safeSession).filter(Boolean),
+        routes: {
+          providers: asArray(asObject(data.routes)?.providers).filter((entry) => asObject(entry) !== null),
+          models: asArray(asObject(data.routes)?.models).filter((entry) => asObject(entry) !== null),
+        },
+        catalog: catalog ? {
+          count: numOrNull(catalog.count) ?? 0, updatedAt: numOrNull(catalog.updatedAt), error: strOrNull(catalog.error),
+          models: asArray(catalog.models).filter((entry) => asObject(entry) !== null && typeof entry.id === 'string'),
+          drift: safeDrift(catalog.drift),
+          newIds: asArray(catalog.newIds).filter((id) => typeof id === 'string'),
+          synced: catalog.synced === true,
+        } : null,
+        report: safeReport(data.report),
+        cost: cost ? {
+          tokens: asObject(cost.tokens) ?? { total: 0 },
+          costUsd: numOrNull(cost.costUsd) ?? 0,
+          samples: numOrNull(cost.samples) ?? 0,
+          byModel: asArray(cost.byModel).filter((entry) => asObject(entry) !== null),
+        } : null,
+        update: update ? { available: update.available === true, latest: strOrNull(update.latest), url: safeUrl(update.url), command: strOrNull(update.command), checkedAt: numOrNull(update.checkedAt) } : null,
+        wiring: asObject(data.wiring) ?? { headers: true, stream: true, web: true },
+        conflicts: { checkedAt: numOrNull(asObject(data.conflicts)?.checkedAt), packages: asArray(asObject(data.conflicts)?.packages) },
+      }
+    }
+
     function makeSection(ctx) {
       const t = makeT(ctx)
 
@@ -1023,7 +1182,7 @@ window.__ModuleLoader__.load({
 
       function renderPanel(props) {
         const status = useStatus()
-        const data = status.data
+        const data = sanitizeStatus(status.data)
         const [draft, setDraft] = React.useState(null)
         const [keyInputs, setKeyInputs] = React.useState({})
         const [saved, setSaved] = React.useState(null)
@@ -1116,7 +1275,7 @@ window.__ModuleLoader__.load({
           ...form,
           accounts: form.accounts.filter((_, i) => i !== index),
         })
-        const saveConfig = () => {
+        const buildConfigPatch = () => {
           const patch = {
             autoSwitch: form.autoSwitch === true,
             accounts: form.accounts,
@@ -1165,8 +1324,22 @@ window.__ModuleLoader__.load({
             reportRefreshMs: Number(form.reportRefreshMs),
           }
           if (form.statePath !== '') patch.statePath = form.statePath
+          return patch
+        }
+        const flushKeys = async (accountList) => {
+          for (const entry of accountList) {
+            const key = keyInputs[entry.id]
+            if (typeof key !== 'string' || key === '') continue
+            await statusStore.act({ action: 'set-key', accountId: entry.id, key })
+            setKeyInputs((current) => ({ ...current, [entry.id]: '' }))
+          }
+        }
+        const saveConfig = () => {
+          const patch = buildConfigPatch()
           setSaved('saving')
-          void statusStore.act({ action: 'config', patch }).then(() => {
+          void statusStore.act({ action: 'config', patch }).then(async () => {
+            // A key typed on a card should not be lost by pressing Save.
+            await flushKeys(form.accounts)
             setSaved('saved')
             setDraft(null)
           })
@@ -1342,11 +1515,19 @@ window.__ModuleLoader__.load({
                   label: t('saveKey'),
                   variant: 'primary',
                   disabled: (keyInputs[entry.id] ?? '') === '',
-                  onClick: () => void statusStore.act({
-                    action: 'set-key',
-                    accountId: entry.id,
-                    key: keyInputs[entry.id],
-                  }).then(() => setKeyInputs({ ...keyInputs, [entry.id]: '' })),
+                  onClick: () => {
+                    const key = keyInputs[entry.id]
+                    const run = async () => {
+                      // The account must exist in the Host before its key can be stored.
+                      if (!status) {
+                        await statusStore.act({ action: 'config', patch: buildConfigPatch() })
+                        setDraft(null)
+                      }
+                      await statusStore.act({ action: 'set-key', accountId: entry.id, key })
+                      setKeyInputs((current) => ({ ...current, [entry.id]: '' }))
+                    }
+                    void run()
+                  },
                 })
                 : null,
               h('span', { key: 'sp', style: { flex: '1 1 auto' } }),
@@ -1374,6 +1555,8 @@ window.__ModuleLoader__.load({
           sub: String(orderedAccounts.length),
           actions: [
             Btn({ key: 'add', label: '+ ' + t('addAccount'), onClick: addAccount }),
+            draft !== null ? Btn({ key: 'save', label: t('saveConfig'), variant: 'primary', onClick: saveConfig }) : null,
+            draft !== null ? Btn({ key: 'reset', label: t('resetConfig'), variant: 'ghost', onClick: () => setDraft(null) }) : null,
             Btn({ key: 'u', label: t('refreshUsage'), onClick: () => void statusStore.act({ action: 'refresh-usage' }) }),
             Btn({ key: 'c', label: t('refreshCatalog'), onClick: () => void statusStore.act({ action: 'refresh-catalog' }) }),
           ],
@@ -1381,6 +1564,7 @@ window.__ModuleLoader__.load({
             ? [
               h('div', { key: 'order', style: { ...S.hint } },
                 t('fallbackOrder') + '：' + form.accounts.map((entry) => entry.label || entry.id).join(' → ')),
+              draft !== null ? h('div', { key: 'dirty', style: { ...S.bannerWarn } }, t('unsavedChanges')) : null,
               ...accountCards,
             ]
             : h('div', { key: 'e', style: S.empty }, t('noTraffic')),
@@ -1774,10 +1958,13 @@ window.__ModuleLoader__.load({
             }
             const newIds = Array.isArray(data.catalog?.newIds) ? data.catalog.newIds : []
             return h('div', { key: 'models' }, [
-              h('div', { key: 'head', style: { display: 'flex', alignItems: 'baseline', gap: '8px', margin: '16px 0 4px' } }, [
-                h('span', { key: 't', style: S.cardTitle }, t('modelVisibility')),
-                h('span', { key: 'c', style: S.hint }, `${visible.size} / ${allIds.length}`),
+              h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: '10px', margin: '2px 0 4px', flexWrap: 'wrap' } }, [
+                h('span', { key: 'c', style: { fontSize: '13px', fontWeight: 600 } }, `${visible.size} / ${allIds.length}`),
+                data.catalog?.updatedAt
+                  ? h('span', { key: 'u', style: S.hint }, t('catalogUpdated') + ' ' + fmt.ago(data.catalog.updatedAt, now))
+                  : null,
                 h('span', { key: 'a', style: { marginLeft: 'auto', display: 'flex', gap: '6px' } }, [
+                  h(Btn, { key: 'refresh', label: t('refreshNow'), onClick: () => void statusStore.act({ action: 'refresh-catalog' }) }),
                   h(Btn, { key: 'all', label: t('modelAll'), onClick: () => patchDraft({ models: allIds }) }),
                   h(Btn, { key: 'none', label: t('modelNone'), onClick: () => patchDraft({ models: [] }) }),
                 ]),
@@ -2134,11 +2321,20 @@ window.__ModuleLoader__.load({
       function Footer({ wide }) {
         useLocaleRevision(ctx)
         const status = useStatus()
-        const data = status.data
+        const data = sanitizeStatus(status.data)
         const accounts = data?.accounts ?? []
         const active = data?.activeAccount
-        const account = accounts.find((entry) => entry.id === active) ?? accounts[0] ?? null
-        const label = account?.label ?? t('autoLabel')
+        const [viewId, setViewId] = React.useState(null)
+        const activeIndex = Math.max(0, accounts.findIndex((entry) => entry.id === active))
+        const viewIndex = viewId === null ? activeIndex : Math.max(0, accounts.findIndex((entry) => entry.id === viewId))
+        const shown = accounts[viewIndex] ?? accounts[0] ?? null
+        const label = shown?.label ?? t('autoLabel')
+        const showArrows = accounts.length > 1
+        const cycle = (delta) => {
+          if (!showArrows) return
+          setViewId(accounts[(viewIndex + delta + accounts.length) % accounts.length].id)
+        }
+        const shownActive = shown !== null && shown.id === active
 
         let tps = null
         let latestAt = -1
@@ -2159,9 +2355,9 @@ window.__ModuleLoader__.load({
           }
         }
 
-        const monthly = account?.usage?.monthly?.pct
-        const tone = account?.alert
-          ? (account.alert.level === 'crit' ? T.error : T.warn)
+        const monthly = shown?.usage?.monthly?.pct
+        const tone = shown?.alert
+          ? (shown.alert.level === 'crit' ? T.error : T.warn)
           : typeof monthly === 'number'
             ? (monthly >= 95 ? T.error : monthly >= 80 ? T.warn : T.ok)
             : T.idle
@@ -2212,10 +2408,17 @@ window.__ModuleLoader__.load({
           ])
         }
 
-        return h('button', {
-          type: 'button',
+        return h('div', {
+          role: 'button',
+          tabIndex: 0,
           title: `${label} · ${typeof tps === 'number' ? `${Math.round(tps)} ${t('tps')}` : '—'}`,
           onClick: open,
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault()
+              open()
+            }
+          },
           style: {
             display: 'flex', flexDirection: 'column', gap: '9px', width: '100%',
             boxSizing: 'border-box', padding: '11px 12px', borderRadius: '12px',
@@ -2243,13 +2446,51 @@ window.__ModuleLoader__.load({
               : [h('span', { key: 'v', style: { color: T.idle, fontSize: '12px' } }, '—')]),
           ]),
           h('span', {
+            key: 'controls',
+            style: { display: 'flex', alignItems: 'center', gap: '4px', fontSize: '10.5px', color: T.muted },
+          }, [
+            showArrows ? h('button', {
+              key: 'prev', type: 'button', title: t('accounts'),
+              onClick: (event) => { event.stopPropagation(); cycle(-1) },
+              style: {
+                width: '18px', height: '18px', borderRadius: '6px', border: `1px solid ${T.border}`,
+                background: 'transparent', color: T.text, cursor: 'pointer', lineHeight: 1, padding: 0,
+                fontFamily: 'inherit',
+              },
+            }, '‹') : null,
+            showArrows ? h('span', { key: 'idx', style: { fontVariantNumeric: 'tabular-nums' } }, `${viewIndex + 1}/${accounts.length}`) : null,
+            showArrows ? h('button', {
+              key: 'next', type: 'button', title: t('accounts'),
+              onClick: (event) => { event.stopPropagation(); cycle(1) },
+              style: {
+                width: '18px', height: '18px', borderRadius: '6px', border: `1px solid ${T.border}`,
+                background: 'transparent', color: T.text, cursor: 'pointer', lineHeight: 1, padding: 0,
+                fontFamily: 'inherit',
+              },
+            }, '›') : null,
+            shownActive
+              ? h('span', { key: 'cur', style: { ...S.tag, marginLeft: 'auto', whiteSpace: 'nowrap' } }, t('current'))
+              : h('button', {
+                key: 'use', type: 'button',
+                style: {
+                  marginLeft: 'auto', height: '18px', padding: '0 7px', borderRadius: '6px',
+                  border: `1px solid ${T.border2}`, background: 'transparent', color: T.text,
+                  fontSize: '10.5px', fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+                },
+                onClick: (event) => {
+                  event.stopPropagation()
+                  if (shown) void statusStore.act({ action: 'switch', accountId: shown.id })
+                },
+              }, t('switchTo')),
+          ]),
+          h('span', {
             key: 'divider',
             style: { height: '1px', background: T.border, margin: '0 -1px' },
           }),
           h('span', { key: 'bars', style: { display: 'flex', flexDirection: 'column', gap: '7px' } }, [
-            quotaRow(t('rollingShort'), account?.usage?.rolling?.pct, 'rolling'),
-            quotaRow(t('weeklyShort'), account?.usage?.weekly?.pct, 'weekly'),
-            quotaRow(t('monthlyShort'), account?.usage?.monthly?.pct, 'monthly'),
+            quotaRow(t('rollingShort'), shown?.usage?.rolling?.pct, 'rolling'),
+            quotaRow(t('weeklyShort'), shown?.usage?.weekly?.pct, 'weekly'),
+            quotaRow(t('monthlyShort'), shown?.usage?.monthly?.pct, 'monthly'),
           ]),
         ])
       }

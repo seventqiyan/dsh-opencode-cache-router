@@ -40,7 +40,7 @@ import { fetchUsage, isExhausted, maxUsedPct, resetAt } from './lib/usage.js'
 /** The relay routing header this plugin owns. */
 export const HEADER = 'x-opencode-session'
 /** Package version stamped into the status document. */
-export const PLUGIN_VERSION = '0.6.6'
+export const PLUGIN_VERSION = '0.6.15'
 /** Status endpoint the Settings page reads. */
 export const STATUS_PATH = '/opencode-cache-router/status'
 /**
@@ -97,6 +97,15 @@ function sessionKeyOf(accountId, sessionId) {
  * @param {(message: string) => void} [options.warn]
  * @returns {object} the router.
  */
+/** Read a header from either a Fetch Headers instance or a plain object. */
+function headerOf(headers, name) {
+  if (!headers) return null
+  if (typeof headers.get === 'function') return headers.get(name)
+  const lower = String(name).toLowerCase()
+  const direct = headers[name] ?? headers[lower]
+  return direct === undefined ? null : direct
+}
+
 export function createRouter({
   config: initialConfig,
   rawConfig = null,
@@ -456,7 +465,7 @@ export function createRouter({
       // Classify against the id this dispatch settled on. On the create branch
       // `session` is still the pre-creation record (null), so comparing with it
       // reported the id we had just written as foreign on every first turn.
-      header: classifyHeader(headers.get(HEADER), sessionId, routeId ?? session?.routeId),
+      header: classifyHeader(headerOf(headers, HEADER), sessionId, routeId ?? session?.routeId),
       routeId,
     })
     return routeId
@@ -471,7 +480,7 @@ export function createRouter({
     const sessionKey = sessionId === null ? null : sessionKeyOf(accountId, sessionId)
     const context = sessionKey !== null ? pending.get(sessionKey) : null
     const session = sessionKey !== null ? store.get(sessionKey) : null
-    const headerValue = typeof headers?.get === 'function' ? headers.get(HEADER) : null
+    const headerValue = headerOf(headers, HEADER)
 
     const decision = decide({
       config,
@@ -1530,6 +1539,7 @@ export function apply(ctx, rawConfig) {
         try {
           const response = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
             headers: { accept: 'application/vnd.github+json', 'user-agent': 'dsh-opencode-cache-router' },
+            signal: AbortSignal.timeout(15_000),
           })
           if (!response.ok) return
           const release = await response.json()
