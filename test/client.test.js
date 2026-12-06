@@ -212,7 +212,7 @@ test('a failed poll keeps the last snapshot and says so', async () => {
     },
   })
   const first = textOf(await renderSettled(registration))
-  assert.ok(first.includes('Decisions'))
+  assert.ok(first.includes('Requests'))
 
   fail = true
   const poll = intervals.at(-1)

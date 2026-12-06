@@ -45,7 +45,7 @@ window.__ModuleLoader__.load({
         lineHeight: 1.5,
         display: 'flex',
         flexDirection: 'column',
-        gap: '14px',
+        gap: '18px',
       },
       head: { display: 'flex', alignItems: 'flex-start', gap: '12px' },
       title: { fontSize: '20px', fontWeight: 600, margin: 0, letterSpacing: '-0.015em' },
@@ -75,7 +75,7 @@ window.__ModuleLoader__.load({
         whiteSpace: 'nowrap', boxShadow: '0 1px 2px rgba(0,0,0,.08)',
       },
       kpiRow: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' },
-      kpi: { padding: '14px 16px', borderRadius: '14px', background: T.layer1, border: `1px solid ${T.border}`, minWidth: 0 },
+      kpi: { padding: '14px 16px', borderRadius: '14px', background: T.layer2, border: `1px solid ${T.border}`, minWidth: 0 },
       kpiLabel: { fontSize: '11.5px', color: T.muted, marginBottom: '6px' },
       kpiValue: { fontSize: '22px', fontWeight: 600, lineHeight: 1.15, letterSpacing: '-0.01em' },
       kpiHint: { fontSize: '11px', color: T.muted, marginTop: '4px' },
@@ -203,6 +203,7 @@ window.__ModuleLoader__.load({
         modelApply: 'Apply visibility', applying: 'Applying…', applied: 'Applied',
         recentRequests: 'Recent requests', cost: 'Cost', time: 'When',
         tabOverview: 'Overview', tabAccounts: 'Accounts', tabQuota: 'Quota', tabModels: 'Models', tabConfig: 'Settings',
+        kpiRequests: 'Requests', kpiHit: 'Cache hit', kpiCost: 'Measured cost', kpiCurrent: 'Active account', decisionsTitle: 'Routing decisions',
         modelDrift: 'Picker vs catalog', missing: 'missing', extra: 'extra',
         syncModels: 'Sync list', driftNone: 'in sync',
         keyReady: 'Key stored — paste a new one to replace it.',
@@ -273,6 +274,7 @@ window.__ModuleLoader__.load({
         modelApply: '应用可见性', applying: '应用中…', applied: '已生效',
         recentRequests: '最近请求', cost: '费用', time: '时间',
         tabOverview: '概览', tabAccounts: '账号', tabQuota: '额度', tabModels: '模型', tabConfig: '设置',
+        kpiRequests: '请求数', kpiHit: '缓存命中', kpiCost: '实测花费', kpiCurrent: '当前账号', decisionsTitle: '路由决策',
         modelDrift: '选择器 vs 目录', missing: '缺少', extra: '多出',
         syncModels: '同步列表', driftNone: '一致',
         keyReady: '已配置密钥 · 输入新密钥可替换',
@@ -1169,10 +1171,10 @@ window.__ModuleLoader__.load({
           const hitAvg = hitValues.length > 0 ? hitValues.reduce((sum, value) => sum + value, 0) / hitValues.length : null
           const activeLabel = accounts.find((account) => account.id === active)?.label ?? t('autoLabel')
           byTab.overview.unshift(h('div', { key: 'kpi', style: S.kpiRow }, [
-            Kpi({ key: 'r', label: t('requests'), value: fmt.int(stats.requests ?? 0), hint: `${fmt.int(stats.rotations ?? 0)} ${t('rotations')}` }),
-            Kpi({ key: 'h', label: t('hit'), value: fmt.pct(hitAvg) }),
-            Kpi({ key: 'c', label: t('cost'), value: fmt.usd(data.cost?.costUsd ?? 0), hint: `${fmt.int(data.cost?.samples ?? 0)} ${t('calls')}` }),
-            Kpi({ key: 'a', label: t('current'), value: activeLabel, hint: `${accounts.length} ${t('accounts')}` }),
+            Kpi({ key: 'r', label: t('kpiRequests'), value: fmt.int(stats.requests ?? 0), hint: `${fmt.int(stats.rotations ?? 0)} ${t('rotations')}` }),
+            Kpi({ key: 'h', label: t('kpiHit'), value: fmt.pct(hitAvg) }),
+            Kpi({ key: 'c', label: t('kpiCost'), value: fmt.usd(data.cost?.costUsd ?? 0), hint: `${fmt.int(data.cost?.samples ?? 0)} ${t('calls')}` }),
+            Kpi({ key: 'a', label: t('kpiCurrent'), value: activeLabel, hint: `${accounts.length} ${t('accounts')}` }),
           ]))
         }
 
@@ -1180,18 +1182,23 @@ window.__ModuleLoader__.load({
         const requests = stats.requests ?? 0
         if (requests > 0) byTab.overview.push(Card({
           key: 'overview',
-          title: t('overview'),
-          sub: t('trafficHint'),
+          title: t('decisionsTitle'),
           children: [
-            h('div', { key: 'st', style: S.stats }, [
-              Stat({ key: 'a', label: t('requests'), value: fmt.int(requests) }),
-              Stat({ key: 'b', label: t('creates'), value: fmt.int(stats.creates ?? 0) }),
-              Stat({ key: 'c', label: t('keeps'), value: fmt.int(stats.keeps ?? 0) }),
-              Stat({ key: 'd', label: t('rotations'), value: fmt.int(stats.rotations ?? 0) }),
-            ]),
-            reasons.length > 0
-              ? h('div', { key: 'r', style: { fontSize: '12px', color: T.muted } },
-                `${t('reasonLabel')}: ${reasons.map(([reason, count]) => `${reasonText(ctx, reason)} ×${count}`).join(' · ')}`)
+            h('div', { key: 'chips', style: { display: 'flex', gap: '20px', flexWrap: 'wrap', alignItems: 'baseline' } }, [
+              [t('creates'), stats.creates],
+              [t('keeps'), stats.keeps],
+              [t('rotations'), stats.rotations],
+              [t('passes'), stats.passes],
+            ].map(([label, value]) => h('span', { key: label, style: { display: 'inline-flex', alignItems: 'baseline', gap: '6px' } }, [
+              h('b', { key: 'v', style: { fontSize: '17px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' } }, fmt.int(value ?? 0)),
+              h('span', { key: 'l', style: S.hint }, label),
+            ]))),
+            Object.keys(stats.byReason ?? {}).length > 0
+              ? h('div', { key: 'why', style: S.hint }, Object.entries(stats.byReason ?? {})
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 8)
+                .map(([reason, count]) => reasonText(ctx, reason) + ' ×' + count)
+                .join(' · '))
               : null,
           ],
         }))
@@ -1204,22 +1211,25 @@ window.__ModuleLoader__.load({
           const hitColor = typeof session.lastHitPct === 'number'
             ? (session.lastHitPct >= 50 ? T.ok : T.warn)
             : T.muted
-          return h('tr', { key: `${session.account ?? ''}:${session.id}` }, [
+          return h('tr', {
+            key: (session.account ?? '') + ':' + session.id,
+            title: (trend || '—') + ' · ' + reasonText(ctx, session.lastDecision?.reason),
+          }, [
             h('td', { key: 'a', style: S.td }, h('span', { style: S.mono }, session.account ?? '—')),
-            h('td', { key: 's', style: S.td }, h('span', { style: S.mono }, session.id)),
-            h('td', { key: 'r', style: S.td }, h('span', { style: { ...S.mono, color: T.muted } }, fmt.route(session.routeId))),
+            h('td', { key: 's', style: { ...S.td, maxWidth: '190px', overflow: 'hidden', textOverflow: 'ellipsis' } }, h('span', { style: S.mono }, session.id)),
+            h('td', { key: 'r', style: { ...S.td, maxWidth: '150px', overflow: 'hidden', textOverflow: 'ellipsis' } }, h('span', { style: { ...S.mono, color: T.muted } }, fmt.route(session.routeId))),
             h('td', { key: 'h', style: S.td }, [
               h('div', { key: 'p', style: { color: hitColor } }, fmt.pct(session.lastHitPct)),
               h('div', { key: 't', style: S.hint }, tokens),
             ]),
-            h('td', { key: 'tt', style: { ...S.td, color: T.muted } }, fmt.ms(last.ttftMs)),
-            h('td', { key: 'tp', style: { ...S.td, color: T.muted } }, fmt.tps(last.throughputTps)),
+            h('td', { key: 'sp', style: S.td }, [
+              h('div', { key: 'tt', style: { color: T.muted } }, fmt.ms(last.ttftMs)),
+              h('div', { key: 'tp', style: S.hint }, fmt.tps(last.throughputTps) + ' t/s'),
+            ]),
             h('td', { key: 'ro', style: S.td }, [
               h('div', { key: 'c' }, String(session.rotations ?? 0)),
               h('div', { key: 'w', style: S.hint }, session.lastRotateAt ? fmt.ago(session.lastRotateAt, now) : t('never')),
             ]),
-            h('td', { key: 'tr', style: { ...S.td, color: T.muted } }, trend || '—'),
-            h('td', { key: 'd', style: S.td }, h('span', { style: S.tag }, reasonText(ctx, session.lastDecision?.reason))),
           ])
         })
 
@@ -1234,7 +1244,7 @@ window.__ModuleLoader__.load({
               h('span', { key: 'c', style: S.mono }, providers.join(', ') || '—'),
             ])
             : Table({
-              head: [t('account'), t('session'), t('route'), t('hit'), t('ttft'), t('tps'), t('rotationsCol'), t('trend'), t('lastDecision')],
+              head: [t('account'), t('session'), t('route'), t('hit'), t('ttft') + ' / ' + t('tps'), t('rotationsCol')],
               rows: sessionRows,
             }),
         }))
