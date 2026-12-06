@@ -524,19 +524,23 @@ test('a corrupted state file cannot crash the cost rollup', () => {
   assert.ok(Array.isArray(summary.byModel))
 })
 
-test('handleHeaders accepts a plain object as well as a Headers instance', async (t) => {
+test('handleHeaders accepts a plain object as well as a Headers instance', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'cache-router-headers-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
   const store = createState({ path: join(dir, 'state.json'), maxSessions: 4 })
-  const router = createRouter({
-    config: normalizeConfig({ accounts: ACCOUNTS }),
-    store,
-    credentials: { async resolve() { return { value: 'k', source: 'test' } }, async set() {} },
-    usageFetcher: async () => ({ usage: null }),
-    llmStream: () => (async function* () {})(),
-    now: () => NOW,
-  })
-  const decision = router.handleHeaders({ 'x-opencode-session': 'plain-object-session' }, { sessionId: 'plain-object-session' })
-  assert.ok(decision && typeof decision === 'object')
-  store.dispose()
+  try {
+    const router = createRouter({
+      config: normalizeConfig({ accounts: ACCOUNTS }),
+      store,
+      credentials: { async resolve() { return { value: 'k', source: 'test' } }, async set() {} },
+      usageFetcher: async () => ({ usage: null }),
+      llmStream: () => (async function* () {})(),
+      now: () => NOW,
+    })
+    const decision = router.handleHeaders({ 'x-opencode-session': 'plain-object-session' }, { sessionId: 'plain-object-session' })
+    assert.ok(decision && typeof decision === 'object')
+  } finally {
+    // Let the debounced state write land before the temp directory goes away.
+    await store.dispose()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
 })
