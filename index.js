@@ -38,7 +38,7 @@ import { fetchUsage, isExhausted, maxUsedPct, resetAt } from './lib/usage.js'
 /** The relay routing header this plugin owns. */
 export const HEADER = 'x-opencode-session'
 /** Package version stamped into the status document. */
-export const PLUGIN_VERSION = '0.3.1'
+export const PLUGIN_VERSION = '0.3.2'
 /** Status endpoint the Settings page reads. */
 export const STATUS_PATH = '/opencode-cache-router/status'
 /**

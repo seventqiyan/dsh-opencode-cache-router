@@ -153,12 +153,15 @@ window.__ModuleLoader__.load({
       seg: { display: 'inline-flex', padding: '2px', gap: '2px', background: T.layer2, border: `1px solid ${T.border}`, borderRadius: '8px' },
       segOn: {
         height: '22px', padding: '0 10px', border: 0, borderRadius: '6px',
-        background: T.layer1, color: T.text, fontSize: '12px', fontFamily: 'inherit',
-        cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,.08)',
+        // Solid brand fill with inverted text: the selected side is obvious in
+        // both themes without inventing a colour outside the token set.
+        background: T.brand, color: T.base, fontSize: '12px', fontWeight: 600,
+        fontFamily: 'inherit', cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,.18)',
       },
       segOff: {
         height: '22px', padding: '0 10px', border: 0, borderRadius: '6px',
-        background: 'transparent', color: T.muted, fontSize: '12px', fontFamily: 'inherit', cursor: 'pointer',
+        background: 'transparent', color: T.muted, fontSize: '12px', fontWeight: 500,
+        fontFamily: 'inherit', cursor: 'pointer',
       },
       bannerWarn: {
         padding: '10px 12px', borderRadius: '10px', fontSize: '12px',
