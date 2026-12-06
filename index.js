@@ -28,6 +28,7 @@ import { ACTIONS, classifyHeader, decide, lastHitPct } from './lib/decision.js'
 import { classifyFailure, FAILURE } from './lib/failover.js'
 import { createStatusHandler } from './lib/http.js'
 import { createMeter, newRouteId } from './lib/metrics.js'
+import { appendUsagePoint, projectAll } from './lib/trend.js'
 import { createPool } from './lib/pool.js'
 import { fingerprint, prefixChange } from './lib/prefix.js'
 import { aggregateReport, fetchReport } from './lib/report.js'
@@ -38,7 +39,7 @@ import { fetchUsage, isExhausted, maxUsedPct, resetAt } from './lib/usage.js'
 /** The relay routing header this plugin owns. */
 export const HEADER = 'x-opencode-session'
 /** Package version stamped into the status document. */
-export const PLUGIN_VERSION = '0.3.6'
+export const PLUGIN_VERSION = '0.4.0'
 /** Status endpoint the Settings page reads. */
 export const STATUS_PATH = '/opencode-cache-router/status'
 /**
@@ -119,6 +120,7 @@ export function createRouter({
   const wiring = { headers: false, stream: false, web: false }
   const book = accountState?.book ?? createBook(config.accounts)
   const quota = accountState?.quota ?? {}
+  const usageHistory = accountState?.history ?? {}
   let pool = createPool({ maxEntries: config.poolMaxEntries })
   const catalog = { models: [], updatedAt: null, etag: null, error: null, synced: false }
   const report = { range: config.reportRange, data: null, accounts: [], updatedAt: null, error: null }
@@ -215,6 +217,14 @@ export function createRouter({
         }
         const result = await usageFetcher({ baseURL: config.baseURL, key, fetchImpl: fetch, now })
         quota[accountId] = { ...result, configured: true }
+        if (result.usage) {
+          usageHistory[accountId] = appendUsagePoint(usageHistory[accountId], {
+            at: now(),
+            rolling: result.usage.rolling?.pct ?? null,
+            weekly: result.usage.weekly?.pct ?? null,
+            monthly: result.usage.monthly?.pct ?? null,
+          })
+        }
         if (result.usage && isExhausted(result.usage, config.exhaustedPct)) {
           noteExhausted(book, accountId, {
             now: now(),
@@ -1106,6 +1116,8 @@ export function createRouter({
         enabled: account.enabled !== false,
         keyRefConfigured: quota[account.id]?.error === 'no-key' ? false : undefined,
         ...describeAccount(book, account.id, quota, now()),
+        history: (usageHistory[account.id] ?? []).slice(-60),
+        projection: projectAll(usageHistory[account.id] ?? [], { now: now() }),
       }))
       return buildStatus({
         config,

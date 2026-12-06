@@ -206,6 +206,8 @@ window.__ModuleLoader__.load({
         recentRequests: 'Recent requests', cost: 'Cost', time: 'When',
         tabOverview: 'Overview', tabAccounts: 'Accounts', tabQuota: 'Quota', tabModels: 'Models', tabConfig: 'Settings',
         kpiRequests: 'Requests', kpiHit: 'Cache hit', kpiCost: 'Measured cost', kpiCurrent: 'Active account', decisionsTitle: 'Routing decisions',
+        trendTitle: 'Account usage trend', projectionTitle: 'Projected exhaustion', trendEmpty: 'Needs two usage refreshes to draw a trend.',
+        ratePerHour: 'Rate (%/h)', etaLabel: 'Projected', lastsUntilReset: 'lasts until reset', window: 'Window', notRising: 'flat',
         modelDrift: 'Picker vs catalog', missing: 'missing', extra: 'extra',
         syncModels: 'Sync list', driftNone: 'in sync',
         keyReady: 'Key stored — paste a new one to replace it.',
@@ -277,6 +279,8 @@ window.__ModuleLoader__.load({
         recentRequests: '最近请求', cost: '费用', time: '时间',
         tabOverview: '概览', tabAccounts: '账号', tabQuota: '额度', tabModels: '模型', tabConfig: '设置',
         kpiRequests: '请求数', kpiHit: '缓存命中', kpiCost: '实测花费', kpiCurrent: '当前账号', decisionsTitle: '路由决策',
+        trendTitle: '账号使用趋势', projectionTitle: '预计额度耗尽', trendEmpty: '需要至少两次额度刷新才能画出趋势。',
+        ratePerHour: '速率（%/小时）', etaLabel: '预计', lastsUntilReset: '重置前不会耗尽', window: '窗口', notRising: '持平',
         modelDrift: '选择器 vs 目录', missing: '缺少', extra: '多出',
         syncModels: '同步列表', driftNone: '一致',
         keyReady: '已配置密钥 · 输入新密钥可替换',
@@ -819,6 +823,44 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    function Sparkline({ key, history, windowKey, color, projection }) {
+      const points = (history ?? []).filter((point) => point && typeof point[windowKey] === 'number')
+      if (points.length < 2) return null
+      const width = 320
+      const height = 88
+      const pad = 6
+      const t0 = points[0].at
+      const t1 = points[points.length - 1].at
+      const span = Math.max(1, t1 - t0)
+      const xAt = (at) => pad + ((at - t0) / span) * (width - pad * 2)
+      const yPct = (pct) => pad + (1 - Math.min(100, Math.max(0, pct)) / 100) * (height - pad * 2)
+      const line = points.map((point) => xAt(point.at).toFixed(1) + ',' + yPct(point[windowKey]).toFixed(1)).join(' ')
+      const last = points[points.length - 1]
+      const eta = projection && typeof projection.etaMs === 'number' && projection.etaMs > 0 ? projection.etaMs : null
+      return h('svg', {
+        key,
+        viewBox: '0 0 ' + width + ' ' + height,
+        preserveAspectRatio: 'none',
+        style: { width: '100%', height: '88px', display: 'block' },
+      }, [
+        ...[0, 50, 100].map((value) => h('line', {
+          key: 'g' + value, x1: pad, y1: yPct(value), x2: width - pad, y2: yPct(value),
+          stroke: T.border, strokeWidth: '1',
+        })),
+        h('polyline', {
+          key: 'line', points: line, fill: 'none', stroke: color, strokeWidth: '2',
+          strokeLinejoin: 'round', strokeLinecap: 'round',
+        }),
+        eta === null ? null : h('line', {
+          key: 'proj',
+          x1: xAt(last.at), y1: yPct(last[windowKey]),
+          x2: Math.min(width - pad, xAt(last.at + eta)), y2: yPct(100),
+          stroke: color, strokeWidth: '1.5', strokeDasharray: '4 4', opacity: 0.65,
+        }),
+        h('circle', { key: 'dot', cx: xAt(last.at), cy: yPct(last[windowKey]), r: '3', fill: color }),
+      ])
+    }
+
     function StatePill({ key, state, t }) {
       const label = t(state)
       const tone = state === 'ready' ? 'ok' : state === 'auth-blocked' || state === 'exhausted' ? 'err' : 'warn'
@@ -1338,6 +1380,65 @@ window.__ModuleLoader__.load({
                 report.error ? h('div', { key: 'e', style: { fontSize: '12px', color: T.error } }, report.error) : null,
               ]
               : h('div', { key: 'e', style: S.empty }, t('reportEmpty')),
+          }))
+        }
+
+        // usage trend + projected exhaustion, from the recorded /usage snapshots
+        if (accounts.length > 0) {
+          const windows = [['rolling', t('rolling')], ['weekly', t('weekly')], ['monthly', t('monthly')]]
+          byTab.quota.push(Card({
+            key: 'trend',
+            title: '📈 ' + t('trendTitle'),
+            children: accounts.map((account) => {
+              const history = account.history ?? []
+              return h('div', { key: 'acct-' + account.id, style: { ...S.account, gap: '8px' } }, [
+                h('div', { key: 'h', style: { display: 'flex', alignItems: 'baseline', gap: '8px' } }, [
+                  h('span', { key: 'n', style: S.accountName }, account.label ?? account.id),
+                  h('span', { key: 'u', style: S.hint }, account.checkedAt ? fmt.ago(account.checkedAt, now) : ''),
+                ]),
+                history.length < 2
+                  ? h('div', { key: 'e', style: S.hint }, t('trendEmpty'))
+                  : h('div', { key: 'charts', style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '14px' } },
+                    windows.map(([key, label]) => h('div', { key }, [
+                      h('div', { key: 'l', style: { ...S.qTop, justifyContent: 'space-between', marginBottom: '2px' } }, [
+                        h('span', { key: 'k', style: { color: T.muted, fontSize: '11px' } }, label),
+                        h('span', { key: 'v', style: { fontSize: '12px', fontWeight: 600 } }, fmt.pct(account.usage?.[key]?.pct)),
+                      ]),
+                      Sparkline({
+                        key: 's',
+                        history,
+                        windowKey: key,
+                        color: quotaColor(key, account.usage?.[key]?.pct ?? 0),
+                        projection: account.projection?.[key] ?? null,
+                      }),
+                    ]))),
+              ])
+            }),
+          }))
+
+          const projectionRows = []
+          for (const account of accounts) {
+            for (const [key, label] of windows) {
+              const projection = account.projection?.[key] ?? null
+              const etaMs = projection && typeof projection.etaMs === 'number' ? projection.etaMs : null
+              const resetsAt = Date.parse(String(account.usage?.[key]?.resetsAt ?? ''))
+              const lasts = etaMs !== null && Number.isFinite(resetsAt) && now + etaMs > resetsAt
+              projectionRows.push(h('tr', { key: account.id + ':' + key }, [
+                h('td', { key: 'a', style: S.td }, h('span', { style: S.mono }, account.label ?? account.id)),
+                h('td', { key: 'w', style: S.td }, label),
+                h('td', { key: 'p', style: S.td }, fmt.pct(account.usage?.[key]?.pct)),
+                h('td', { key: 'r', style: { ...S.td, color: T.muted } }, projection ? (projection.ratePerHour > 0 ? '+' + projection.ratePerHour.toFixed(1) + ' %/h' : t('notRising')) : '—'),
+                h('td', { key: 'e', style: S.td }, etaMs === null ? (projection ? t('notRising') : '—') : lasts ? t('lastsUntilReset') : fmt.countdown(now + etaMs, now)),
+              ]))
+            }
+          }
+          byTab.quota.push(Card({
+            key: 'projection',
+            title: '⏳ ' + t('projectionTitle'),
+            children: Table({
+              head: [t('account'), t('window'), t('hit'), t('ratePerHour'), t('etaLabel')],
+              rows: projectionRows,
+            }),
           }))
         }
 

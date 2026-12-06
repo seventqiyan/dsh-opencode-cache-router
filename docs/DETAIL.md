@@ -53,6 +53,15 @@ llm/stream
 
 不自研协议转换：`llm-pi-ai` 通过 pi-ai 内置的 `opencode-go` provider 按模型声明选择 `openai-completions` / `openai-responses` / `anthropic-messages` / `google-generative-ai` 端点，插件只负责账号、路由与计量。
 
+## 额度趋势与预计耗尽
+
+每次 `/usage` 刷新都会把三个窗口的百分比追加到 `accounts.json` 的 `history`（每账号最多 120 点）。
+
+- 「账号使用趋势」用内联 SVG 画三条曲线（5h / 周 / 月），横轴为快照时间，纵轴 0–100%；
+- 「预计额度耗尽」按最近 10 个点、6 小时窗口线性估算速率（%/小时），剩余额度 ÷ 速率得到 ETA；若 ETA 晚于该窗口的重置时间，则显示「重置前不会耗尽」；样本不足或速率为 0 时显示「持平 / —」。
+
+不引入图表库，也不注入 <style>：所有图形都是 `svg` + 主题 token。
+
 ## Free 通道（未实现，有意为之）
 
 仓库里只保留 [examples/free-channel.patch.yml](../examples/free-channel.patch.yml) 的 provider 行示例，不在插件内实现。原因是一次实测结论：
