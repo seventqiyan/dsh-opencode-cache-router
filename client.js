@@ -211,6 +211,7 @@ window.__ModuleLoader__.load({
         usedSuffix: 'used', renewsOn: 'renews', paceHit: 'On pace to hit the limit', averaging: 'Averaging', perDay: 'a day',
         officialTrendTitle: 'Official usage trend', perDayLabel: 'per day', monthToDate: 'this month', monthProjected: 'projected month end', daysLeft: 'days left',
         alertCrit: 'Quota critical', alertWarn: 'Quota high', alertSoon: 'likely to hit the limit soon',
+        fallbackOrder: 'Fallback order', moveUp: 'Move up', moveDown: 'Move down',
         errInvalidKey: 'API key is invalid or revoked', errNotSubscribed: 'This account has no OpenCode Go subscription',
         errAuth: 'Authentication failed', errQuota: 'Quota exhausted', errRateLimit: 'Rate limited',
         legendUsage: 'Usage', legendForecast: 'Forecast', legendLimit: 'Limit', noRenewal: 'no renewal date',
@@ -290,6 +291,7 @@ window.__ModuleLoader__.load({
         usedSuffix: '已用', renewsOn: '重置', paceHit: '按当前速度触顶', averaging: '日均', perDay: '',
         officialTrendTitle: '官方用量趋势', perDayLabel: '日均', monthToDate: '本月已花', monthProjected: '预计月末', daysLeft: '剩余',
         alertCrit: '额度告警', alertWarn: '额度偏高', alertSoon: '预计很快触顶',
+        fallbackOrder: '回退顺序', moveUp: '上移', moveDown: '下移',
         errInvalidKey: '密钥无效或已被撤销', errNotSubscribed: '该账号未订阅 OpenCode Go',
         errAuth: '认证失败', errQuota: '额度耗尽', errRateLimit: '触发限流',
         legendUsage: '使用', legendForecast: '预测', legendLimit: '限额', noRenewal: '无重置时间',
@@ -890,6 +892,9 @@ window.__ModuleLoader__.load({
           }),
           h('circle', { key: 'lastDot', cx: xAt(last.at), cy: yPct(pct), r: '3', fill: 'none', stroke: color, strokeWidth: '2' }),
           forecastEnd === null ? null : h('circle', { key: 'endDot', cx: xAt(endTs), cy: yPct(Math.min(yMax, forecastEnd)), r: '3', fill: 'none', stroke: T.warn, strokeWidth: '2' }),
+          ...points.map((point, index) => h('circle', {
+            key: 'hit' + index, cx: xAt(point.at), cy: yPct(point[windowKey]), r: '7', fill: 'transparent',
+          }, h('title', null, formatDate(point.at) + ' · ' + fmt.pct(point[windowKey])))),
           forecastEnd === null ? null : h('text', {
             key: 'endText', x: xAt(endTs) - 2, y: yPct(Math.min(yMax, forecastEnd)) - 8,
             textAnchor: 'end', fontSize: '10', fill: T.warn,
@@ -1090,6 +1095,14 @@ window.__ModuleLoader__.load({
               keyRef: `OPENCODE_API_KEY_${added}`,
             }],
           })
+        }
+        const moveAccount = (index, delta) => {
+          const target = index + delta
+          if (target < 0 || target >= form.accounts.length) return
+          const next = [...form.accounts]
+          const [item] = next.splice(index, 1)
+          next.splice(target, 0, item)
+          setDraft({ ...form, accounts: next })
         }
         const removeAccount = (index) => setDraft({
           ...form,
@@ -1567,6 +1580,9 @@ window.__ModuleLoader__.load({
                   h('polyline', { key: 'line', points: line, fill: 'none', stroke: color, strokeWidth: '2', strokeLinejoin: 'round', strokeLinecap: 'round' }),
                   daysLeft === 0 ? null : h('line', { key: 'fc', x1: xAt(Date.parse(lastDay.day)), y1: yAt(avg), x2: xAt(monthEnd), y2: yAt(avg), stroke: T.warn, strokeWidth: '1.5', strokeDasharray: '5 4' }),
                   h('circle', { key: 'dot', cx: xAt(Date.parse(lastDay.day)), cy: yAt(lastDay.costUsd ?? 0), r: '3', fill: 'none', stroke: color, strokeWidth: '2' }),
+                  ...days.map((entry, index) => h('circle', {
+                    key: 'hit' + index, cx: xAt(Date.parse(entry.day)), cy: yAt(entry.costUsd ?? 0), r: '7', fill: 'transparent',
+                  }, h('title', null, fmtDay(Date.parse(entry.day)) + ' · ' + fmt.usd(entry.costUsd ?? 0)))),
                   ...xTicks.map((ts, index) => h('text', { key: 'tx' + index, x: xAt(ts), y: height - 8, textAnchor: index === 0 ? 'start' : index === xTicks.length - 1 ? 'end' : 'middle', fontSize: '10', fill: T.muted }, fmtDay(ts))),
                 ]),
               ],
@@ -1639,6 +1655,20 @@ window.__ModuleLoader__.load({
                 accountId: account.id,
                 key: keyInputs[account.id],
               }).then(() => setKeyInputs({ ...keyInputs, [account.id]: '' })),
+            }),
+            Btn({
+              key: 'up',
+              label: '↑',
+              variant: 'ghost',
+              disabled: index === 0,
+              onClick: () => moveAccount(index, -1),
+            }),
+            Btn({
+              key: 'down',
+              label: '↓',
+              variant: 'ghost',
+              disabled: index === form.accounts.length - 1,
+              onClick: () => moveAccount(index, 1),
             }),
             Btn({
               key: 'rm',
@@ -1794,6 +1824,8 @@ window.__ModuleLoader__.load({
         const accountSettingsSection = h('div', { key: 'accounts' }, [
             h('div', { key: 't', style: { ...S.cardTitle, marginBottom: '4px' } }, t('groupAccounts')),
             h('div', { key: 'h', style: { ...S.hint, marginBottom: '8px' } }, t('keyHint')),
+            h('div', { key: 'order', style: { ...S.hint, marginBottom: '10px' } },
+              t('fallbackOrder') + '：' + form.accounts.map((account) => account.label || account.id).join(' → ')),
             ...accountEditor,
             h('div', { key: 'add', style: { marginTop: '8px' } }, Btn({ label: `+ ${t('addAccount')}`, onClick: addAccount })),
           ])

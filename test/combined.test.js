@@ -494,3 +494,22 @@ test('disabling the active account moves traffic away on the next request', asyn
   assert.equal(router.getActiveId(), 'backup')
   await store.dispose()
 })
+
+test('quotaSnapshot exposes the windows used for polling', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cache-router-snapshot-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const store = createState({ path: join(dir, 'state.json'), maxSessions: 10 })
+  const router = createRouter({
+    config: normalizeConfig({ accounts: ACCOUNTS, decisionDedupeMs: 0 }),
+    store,
+    credentials: { async resolve() { return { value: 'k', source: 'test' } }, async set() {} },
+    usageFetcher: async () => ({ usage: parseUsage({ usage: { rolling: { percent: 95 }, weekly: { percent: 50 }, monthly: { percent: 20 } } }) }),
+    llmStream: () => (async function* () {})(),
+    now: () => NOW,
+  })
+  await router.refreshUsage()
+  const snapshot = router.quotaSnapshot()
+  assert.equal(snapshot.main.rolling.pct, 95)
+  assert.equal(snapshot.main.weekly.pct, 50)
+  await store.dispose()
+})

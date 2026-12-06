@@ -39,7 +39,7 @@ import { fetchUsage, isExhausted, maxUsedPct, resetAt } from './lib/usage.js'
 /** The relay routing header this plugin owns. */
 export const HEADER = 'x-opencode-session'
 /** Package version stamped into the status document. */
-export const PLUGIN_VERSION = '0.5.0'
+export const PLUGIN_VERSION = '0.5.1'
 /** Status endpoint the Settings page reads. */
 export const STATUS_PATH = '/opencode-cache-router/status'
 /**
@@ -1044,6 +1044,14 @@ export function createRouter({
       await refreshUsage([accountId])
       return { accountId, stored: true }
     },
+    /** Minimal quota view used to decide the usage polling cadence. */
+    quotaSnapshot() {
+      const snapshot = {}
+      for (const [accountId, entry] of Object.entries(quota)) {
+        snapshot[accountId] = entry?.usage ?? null
+      }
+      return snapshot
+    },
     getActiveId() {
       return activeId
     },
@@ -1524,7 +1532,28 @@ export function apply(ctx, rawConfig) {
       bootTimers = [setTimeout(boot, 2000), setTimeout(boot, 10000)]
       for (const id of bootTimers) id.unref?.()
       timer = setInterval(refreshConflicts, config.competitorCheckMs)
-      usageTimer = setInterval(() => void router.refreshUsage(null), config.usageRefreshMs)
+      const baseUsageInterval = config.usageRefreshMs
+    const scheduleUsage = () => {
+      let delay = config.usageRefreshMs
+      try {
+        const usage = router.quotaSnapshot()
+        const nearLimit = Object.values(usage).some((windows) => ['rolling', 'weekly', 'monthly']
+          .some((key) => typeof windows?.[key]?.pct === 'number' && windows[key].pct >= 90))
+        if (nearLimit) delay = Math.min(delay, 120_000)
+      } catch {
+        // A broken snapshot must not stop the refresh loop.
+      }
+      usageTimer = setTimeout(async () => {
+        try {
+          await router.refreshUsage(null)
+        } finally {
+          scheduleUsage()
+        }
+      }, delay)
+      usageTimer.unref?.()
+    }
+    scheduleUsage()
+    void baseUsageInterval
       catalogTimer = setInterval(() => void router.refreshCatalog(), config.catalogRefreshMs)
       reportTimer = setInterval(() => void router.refreshReport(), config.reportRefreshMs)
       timer.unref?.()
@@ -1534,7 +1563,11 @@ export function apply(ctx, rawConfig) {
       info(`active: provider=${config.providerId} accounts=${config.accounts.length} mode=${config.mode}`)
       return async () => {
         disposed = true
-        for (const id of [timer, usageTimer, catalogTimer, reportTimer]) if (id !== null) clearInterval(id)
+        for (const id of [timer, usageTimer, catalogTimer, reportTimer]) {
+        if (id === null) continue
+        clearInterval(id)
+        clearTimeout(id)
+      }
         for (const id of bootTimers) clearTimeout(id)
         timer = null
         usageTimer = null
