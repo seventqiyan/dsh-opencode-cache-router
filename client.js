@@ -1236,81 +1236,137 @@ window.__ModuleLoader__.load({
           blocks.push(h('div', { key: 'notice', style: S.bannerWarn }, t('restartNotice')))
         }
 
-        // accounts
-        const highlightOf = (isActive) => isActive ? { border: `1px solid ${T.border2}` } : {}
-        const quotaBox = (key, label, window, kind) => h('div', {
-          key,
-          style: {
-            display: 'flex', flexDirection: 'column', gap: '4px',
-            background: T.base, border: `1px solid ${T.border}`, borderRadius: '8px', padding: '8px 10px',
-          },
-        }, QuotaBar({ key: 'bar', label, pct: window?.pct, kind, resetsAt: window?.resetsAt }))
+        // accounts: one card per account (status + quota + edit + actions)
         const orderedAccounts = [...accounts].sort((a, b) => (a.id === active ? 0 : 1) - (b.id === active ? 0 : 1))
-        const accountCards = orderedAccounts.map((account) => h('div', {
-          key: account.id,
-          style: {
-            ...S.account,
-            opacity: account.enabled === false ? 0.55 : 1,
-            ...highlightOf(account.id === active),
-          },
-        }, [
-          h('div', { key: 'top', style: S.accountTop }, [
-            h('div', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
-            h('div', { key: 'names' }, [
-              h('div', { key: 'n', style: S.accountName }, account.label ?? account.id),
-              h('div', { key: 'm', style: S.accountMeta }, [
-                account.id,
-                `${t('plan')} ${account.plan ?? 'go'}`,
-                account.checkedAt ? `${t('checkedAgo')} ${fmt.ago(account.checkedAt, now)}` : null,
-              ].filter(Boolean).join(' · ')),
+        const accountCards = orderedAccounts.map((account) => {
+          const formIndex = form.accounts.findIndex((entry) => entry.id === account.id)
+          const formAccount = formIndex >= 0 ? form.accounts[formIndex] : null
+          const configured = account.keyConfigured
+          const quotaBox = (key, label, window, kind) => h('div', {
+            key,
+            style: {
+              display: 'flex', flexDirection: 'column', gap: '4px',
+              background: T.base, border: `1px solid ${T.border}`, borderRadius: '8px', padding: '8px 10px',
+            },
+          }, QuotaBar({ key: 'bar', label, pct: window?.pct, kind, resetsAt: window?.resetsAt }))
+          return h('div', {
+            key: account.id,
+            style: {
+              ...S.account,
+              opacity: account.enabled === false ? 0.55 : 1,
+              border: account.id === active ? `1px solid ${T.border2}` : `1px solid ${T.border}`,
+            },
+          }, [
+            h('div', { key: 'top', style: { ...S.accountTop, alignItems: 'center' } }, [
+              h('span', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
+              h('div', { key: 'names', style: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 } }, [
+                h('div', { key: 'n', style: S.accountName }, account.label ?? account.id),
+                h('div', { key: 'm', style: { ...S.accountMeta, display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' } }, [
+                  h('i', { key: 'k', style: { ...S.dot, width: '6px', height: '6px', background: configured === false ? T.warn : T.ok } }),
+                  configured === true ? t('keyReadyShort') : configured === false ? t('keyMissingShort') : t('keyUnknown'),
+                  account.checkedAt ? h('span', { key: 'c' }, '· ' + t('checkedAgo') + ' ' + fmt.ago(account.checkedAt, now)) : null,
+                ]),
+              ]),
+              h('div', { key: 'act', style: { marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' } }, [
+                account.id === active ? h('span', { key: 'cur', style: S.tag }, t('current')) : null,
+                StatePill({ key: 'st', state: account.state, t }),
+                account.alert
+                  ? h('span', {
+                    key: 'al',
+                    style: { ...S.tag, color: account.alert.level === 'crit' ? T.error : T.warn, borderColor: account.alert.level === 'crit' ? T.error : T.warn },
+                  }, '▲ ' + alertLabel(t, account.alert))
+                  : null,
+                account.enabled === false ? h('span', { key: 'off', style: S.tag }, t('disabledChip')) : null,
+                formAccount
+                  ? h('span', { key: 'en', style: { display: 'flex', alignItems: 'center', gap: '5px' } }, [
+                    h('span', { key: 'l', style: { fontSize: '11px', color: T.muted } }, t('enabledLabel')),
+                    Switch({ key: 'sw', checked: formAccount.enabled !== false, onChange: (value) => updateAccount(formIndex, { enabled: value }) }),
+                  ])
+                  : null,
+                Btn({
+                  key: 'use',
+                  label: t('switch'),
+                  disabled: account.id === active,
+                  onClick: () => void statusStore.act({ action: 'switch', accountId: account.id }),
+                }),
+                Btn({ key: 'probe', label: '↻', onClick: () => void statusStore.act({ action: 'probe', accountId: account.id }) }),
+              ]),
             ]),
-            h('div', { key: 'act', style: { marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' } }, [
-              account.id === active ? h('span', { key: 'cur', style: S.tag }, t('current')) : null,
-              StatePill({ key: 'st', state: account.state, t }),
-              account.alert
-                ? h('span', {
-                  key: 'al',
-                  style: { ...S.tag, color: account.alert.level === 'crit' ? T.error : T.warn, borderColor: account.alert.level === 'crit' ? T.error : T.warn },
-                }, '▲ ' + alertLabel(t, account.alert))
+            account.errorCode || account.lastError
+              ? h('div', { key: 'err', style: { fontSize: '11.5px', color: account.errorCode ? T.warn : T.muted } },
+                errorText(t, account.errorCode) || String(account.lastError ?? ''))
+              : null,
+            h('div', { key: 'q', style: { ...S.quotas, gap: '10px' } }, [
+              quotaBox('r', t('rolling'), account.usage?.rolling, 'rolling'),
+              quotaBox('w', t('weekly'), account.usage?.weekly, 'weekly'),
+              quotaBox('m', t('monthly'), account.usage?.monthly, 'monthly'),
+            ]),
+            formAccount
+              ? h('div', { key: 'edit', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr)', gap: '10px 14px' } }, [
+                Field({ key: 'label', label: t('account') }, TextInput({
+                  value: formAccount.label,
+                  onChange: (value) => updateAccount(formIndex, { label: value }),
+                })),
+                Field({
+                  key: 'secret',
+                  label: t('apiKeyLabel'),
+                  hint: configured === true ? t('keyReady') : configured === false ? t('keyMissing') : undefined,
+                }, TextInput({
+                  value: keyInputs[account.id] ?? '',
+                  type: 'password',
+                  placeholder: configured === true ? t('keyStored') : 'sk-…',
+                  onChange: (value) => setKeyInputs({ ...keyInputs, [account.id]: value }),
+                })),
+              ])
+              : null,
+            h('div', { key: 'actions', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
+              formAccount
+                ? Btn({
+                  key: 'save-key',
+                  label: t('saveKey'),
+                  variant: 'primary',
+                  disabled: (keyInputs[account.id] ?? '') === '',
+                  onClick: () => void statusStore.act({
+                    action: 'set-key',
+                    accountId: account.id,
+                    key: keyInputs[account.id],
+                  }).then(() => setKeyInputs({ ...keyInputs, [account.id]: '' })),
+                })
                 : null,
-              account.enabled === false ? h('span', { key: 'off', style: S.tag }, t('disabledChip')) : null,
-              Btn({
-                key: 'use',
-                label: t('switch'),
-                disabled: account.id === active,
-                onClick: () => void statusStore.act({ action: 'switch', accountId: account.id }),
-              }),
-              Btn({
-                key: 'probe',
-                label: '↻',
-                onClick: () => void statusStore.act({ action: 'probe', accountId: account.id }),
-              }),
+              h('span', { key: 'sp', style: { flex: '1 1 auto' } }),
+              formAccount ? Btn({ key: 'up', label: '↑', variant: 'ghost', disabled: formIndex === 0, onClick: () => moveAccount(formIndex, -1) }) : null,
+              formAccount ? Btn({ key: 'down', label: '↓', variant: 'ghost', disabled: formIndex === form.accounts.length - 1, onClick: () => moveAccount(formIndex, 1) }) : null,
+              formAccount
+                ? Btn({
+                  key: 'rm',
+                  label: t('remove'),
+                  variant: 'ghost',
+                  onClick: () => {
+                    void statusStore.act({ action: 'remove-account', accountId: account.id }).then(() => setDraft(null))
+                  },
+                })
+                : null,
             ]),
-          ]),
-          account.errorCode || account.lastError
-            ? h('div', { key: 'err', style: { fontSize: '11.5px', color: account.errorCode ? T.warn : T.muted } },
-              errorText(t, account.errorCode) || String(account.lastError ?? ''))
-            : null,
-          h('div', { key: 'q', style: { ...S.quotas, gap: '10px' } }, [
-            quotaBox('r', t('rolling'), account.usage?.rolling, 'rolling'),
-            quotaBox('w', t('weekly'), account.usage?.weekly, 'weekly'),
-            quotaBox('m', t('monthly'), account.usage?.monthly, 'monthly'),
-          ]),
-        ]))
+          ])
+        })
 
-        {
-          const alerts = accounts
-            .filter((account) => account.alert)
-            .sort((a, b) => (b.alert.level === 'crit' ? 1 : 0) - (a.alert.level === 'crit' ? 1 : 0) || b.alert.pct - a.alert.pct)
-          const worst = alerts[0]
-          if (worst) {
-            const eta = typeof worst.alert.etaMs === 'number' && worst.alert.etaMs > 0 ? fmt.countdown(now + worst.alert.etaMs, now) + ' · ' + t('alertSoon') : ''
-            blocks.push(h('div', {
-              key: 'quota-alert',
-              style: worst.alert.level === 'crit' ? S.bannerErr : S.bannerWarn,
-            }, [worst.label ?? worst.id, alertLabel(t, worst.alert), eta].filter(Boolean).join(' · ')))
-          }
-        }
+        byTab.accounts.push(Card({
+          key: 'accounts',
+          title: `${t('accounts')}`,
+          sub: String(accounts.length),
+          actions: [
+            Btn({ key: 'add', label: '+ ' + t('addAccount'), onClick: addAccount }),
+            Btn({ key: 'u', label: t('refreshUsage'), onClick: () => void statusStore.act({ action: 'refresh-usage' }) }),
+            Btn({ key: 'c', label: t('refreshCatalog'), onClick: () => void statusStore.act({ action: 'refresh-catalog' }) }),
+          ],
+          children: accountCards.length > 0
+            ? [
+              h('div', { key: 'order', style: { ...S.hint } },
+                t('fallbackOrder') + '：' + form.accounts.map((entry) => entry.label || entry.id).join(' → ')),
+              ...accountCards,
+            ]
+            : h('div', { key: 'e', style: S.empty }, t('noTraffic')),
+        }))
 
         if (!updateDismissed && data.update?.available === true) {
           const copy = () => {
@@ -1354,19 +1410,6 @@ window.__ModuleLoader__.load({
               onClick: () => setTab(id),
             }, label)),
         ]))
-
-        byTab.accounts.push(Card({
-          key: 'accounts',
-          title: `◎ ${t('accounts')}`,
-          sub: String(accounts.length),
-          actions: [
-            Btn({ key: 'u', label: t('refreshUsage'), onClick: () => void statusStore.act({ action: 'refresh-usage' }) }),
-            Btn({ key: 'c', label: t('refreshCatalog'), onClick: () => void statusStore.act({ action: 'refresh-catalog' }) }),
-          ],
-          children: accountCards.length > 0
-            ? accountCards
-            : h('div', { key: 'e', style: S.empty }, t('noTraffic')),
-        }))
 
         // KPI row: the four numbers people open this panel for
         {
@@ -1670,68 +1713,7 @@ window.__ModuleLoader__.load({
 
         // configuration
         const keyConfiguredOf = (id) => accounts.find((entry) => entry.id === id)?.keyConfigured ?? null
-        const accountEditor = form.accounts.map((account, index) => {
-          const configured = keyConfiguredOf(account.id)
-          return h('div', {
-            key: account.id,
-            style: { ...S.account, gap: '10px' },
-          }, [
-            h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
-              h('span', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
-              h('span', { key: 'names', style: { display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0, flex: '1 1 auto' } }, [
-                h('span', { key: 'n', style: S.accountName }, account.label || account.id),
-                h('span', { key: 'k', style: { ...S.hint, display: 'flex', alignItems: 'center', gap: '5px' } }, [
-                  h('i', { key: 'd', style: { ...S.dot, width: '6px', height: '6px', background: configured === false ? T.warn : T.ok } }),
-                  configured === true ? t('keyReadyShort') : configured === false ? t('keyMissingShort') : t('keyUnknown'),
-                ]),
-              ]),
-              h('span', { key: 'en', style: { display: 'flex', alignItems: 'center', gap: '6px' } }, [
-                h('span', { key: 'l', style: { fontSize: '11px', color: T.muted } }, t('enabledLabel')),
-                Switch({ key: 'sw', checked: account.enabled !== false, onChange: (value) => updateAccount(index, { enabled: value }) }),
-              ]),
-            ]),
-            h('div', { key: 'grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr)', gap: '10px 14px' } }, [
-              Field({ key: 'label', label: t('account') }, TextInput({
-                value: account.label,
-                onChange: (value) => updateAccount(index, { label: value }),
-              })),
-              Field({
-                key: 'secret',
-                label: t('apiKeyLabel'),
-                hint: configured === true ? t('keyReady') : configured === false ? t('keyMissing') : undefined,
-              }, TextInput({
-                value: keyInputs[account.id] ?? '',
-                type: 'password',
-                placeholder: configured === true ? t('keyStored') : 'sk-…',
-                onChange: (value) => setKeyInputs({ ...keyInputs, [account.id]: value }),
-              })),
-            ]),
-            h('div', { key: 'act', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
-              Btn({
-                key: 'save-key',
-                label: t('saveKey'),
-                variant: 'primary',
-                disabled: (keyInputs[account.id] ?? '') === '',
-                onClick: () => void statusStore.act({
-                  action: 'set-key',
-                  accountId: account.id,
-                  key: keyInputs[account.id],
-                }).then(() => setKeyInputs({ ...keyInputs, [account.id]: '' })),
-              }),
-              h('span', { key: 'sp', style: { flex: '1 1 auto' } }),
-              Btn({ key: 'up', label: '↑', variant: 'ghost', disabled: index === 0, onClick: () => moveAccount(index, -1) }),
-              Btn({ key: 'down', label: '↓', variant: 'ghost', disabled: index === form.accounts.length - 1, onClick: () => moveAccount(index, 1) }),
-              Btn({
-                key: 'rm',
-                label: t('remove'),
-                variant: 'ghost',
-                onClick: () => {
-                  void statusStore.act({ action: 'remove-account', accountId: account.id }).then(() => setDraft(null))
-                },
-              }),
-            ]),
-          ])
-        })
+
 
         const modelSection = (function modelVisibility() {
             const allModels = data.catalog?.models ?? []
@@ -1873,11 +1855,7 @@ window.__ModuleLoader__.load({
             ])
           })()
 
-        const accountSettingsSection = h('div', { key: 'accounts', style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, [
-          h('div', { key: 'order', style: { ...S.hint } },
-            t('fallbackOrder') + '：' + form.accounts.map((account) => account.label || account.id).join(' → ')),
-          ...accountEditor,
-        ])
+
 
         const configBody = [
           h('div', {
@@ -2092,14 +2070,6 @@ window.__ModuleLoader__.load({
         byTab.advanced.push(Card({ key: 'config', title: `⚙ ${t('configTitle')}`, children: configBody }))
 
         const catalog = data.catalog
-        byTab.accounts.push(Card({
-          key: 'accountSettings',
-          title: '🔑 ' + t('groupAccounts'),
-          sub: t('keyHint'),
-          actions: [Btn({ key: 'add', label: '+ ' + t('addAccount'), onClick: addAccount })],
-          children: [accountSettingsSection],
-        }))
-
         byTab.models.push(Card({
           key: 'modelSettings',
           title: `≣ ${t('modelVisibility')}`,
