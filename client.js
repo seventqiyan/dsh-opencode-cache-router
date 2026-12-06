@@ -213,6 +213,7 @@ window.__ModuleLoader__.load({
         alertCrit: 'Quota critical', alertWarn: 'Quota high', alertSoon: 'likely to hit the limit soon',
         fallbackOrder: 'Fallback order', moveUp: 'Move up', moveDown: 'Move down',
         keyReadyShort: 'Key stored', keyMissingShort: 'No key', keyUnknown: 'Checking…',
+        unsaved: 'unsaved', newAccountHint: 'Save the account to fetch its quota.',
         updateAvailable: 'New version', updateView: 'View release', updateCopy: 'Copy install command', updateCopied: 'Copied', updateLater: 'Later',
         errInvalidKey: 'API key is invalid or revoked', errNotSubscribed: 'This account has no OpenCode Go subscription',
         errAuth: 'Authentication failed', errQuota: 'Quota exhausted', errRateLimit: 'Rate limited',
@@ -295,6 +296,7 @@ window.__ModuleLoader__.load({
         alertCrit: '额度告警', alertWarn: '额度偏高', alertSoon: '预计很快触顶',
         fallbackOrder: '回退顺序', moveUp: '上移', moveDown: '下移',
         keyReadyShort: '已配置密钥', keyMissingShort: '未配置密钥', keyUnknown: '检测中…',
+        unsaved: '未保存', newAccountHint: '保存后会读取该账号的额度。',
         updateAvailable: '有新版本', updateView: '查看更新', updateCopy: '复制安装命令', updateCopied: '已复制', updateLater: '以后再说',
         errInvalidKey: '密钥无效或已被撤销', errNotSubscribed: '该账号未订阅 OpenCode Go',
         errAuth: '认证失败', errQuota: '额度耗尽', errRateLimit: '触发限流',
@@ -1236,71 +1238,85 @@ window.__ModuleLoader__.load({
           blocks.push(h('div', { key: 'notice', style: S.bannerWarn }, t('restartNotice')))
         }
 
-        // accounts: one card per account (status + quota + edit + actions)
-        const orderedAccounts = [...accounts].sort((a, b) => (a.id === active ? 0 : 1) - (b.id === active ? 0 : 1))
-        const accountCards = orderedAccounts.map((account) => {
-          const formIndex = form.accounts.findIndex((entry) => entry.id === account.id)
-          const formAccount = formIndex >= 0 ? form.accounts[formIndex] : null
-          const configured = account.keyConfigured
-          const quotaBox = (key, label, window, kind) => h('div', {
+        // accounts: one card per account, draft-first so a freshly added
+        // account shows up before it has any server-side state.
+        const statusById = new Map(accounts.map((entry) => [entry.id, entry]))
+        const orderedIds = [...form.accounts.map((entry) => entry.id)]
+        for (const entry of accounts) if (!orderedIds.includes(entry.id)) orderedIds.push(entry.id)
+        const orderedAccounts = orderedIds
+          .map((id) => ({ id, form: form.accounts.find((entry) => entry.id === id) ?? null, status: statusById.get(id) ?? null }))
+          .sort((a, b) => (a.id === active ? 0 : 1) - (b.id === active ? 0 : 1))
+        const accountCards = orderedAccounts.map((entry) => {
+          const status = entry.status
+          const formAccount = entry.form
+          const formIndex = formAccount ? form.accounts.indexOf(formAccount) : -1
+          const configured = status ? status.keyConfigured : null
+          const label = formAccount?.label ?? status?.label ?? entry.id
+          const quotaBox = (key, name, window, kind) => h('div', {
             key,
             style: {
               display: 'flex', flexDirection: 'column', gap: '4px',
               background: T.base, border: `1px solid ${T.border}`, borderRadius: '8px', padding: '8px 10px',
             },
-          }, QuotaBar({ key: 'bar', label, pct: window?.pct, kind, resetsAt: window?.resetsAt }))
+          }, QuotaBar({ key: 'bar', label: name, pct: window?.pct, kind, resetsAt: window?.resetsAt }))
           return h('div', {
-            key: account.id,
+            key: entry.id,
             style: {
               ...S.account,
-              opacity: account.enabled === false ? 0.55 : 1,
-              border: account.id === active ? `1px solid ${T.border2}` : `1px solid ${T.border}`,
+              opacity: formAccount?.enabled === false ? 0.55 : 1,
+              border: entry.id === active ? `1px solid ${T.border2}` : `1px solid ${T.border}`,
             },
           }, [
             h('div', { key: 'top', style: { ...S.accountTop, alignItems: 'center' } }, [
-              h('span', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
+              h('span', { key: 'av', style: S.avatar }, String(label).slice(0, 1).toUpperCase()),
               h('div', { key: 'names', style: { display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 } }, [
-                h('div', { key: 'n', style: S.accountName }, account.label ?? account.id),
+                h('div', { key: 'n', style: S.accountName }, label),
                 h('div', { key: 'm', style: { ...S.accountMeta, display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' } }, [
-                  h('i', { key: 'k', style: { ...S.dot, width: '6px', height: '6px', background: configured === false ? T.warn : T.ok } }),
-                  configured === true ? t('keyReadyShort') : configured === false ? t('keyMissingShort') : t('keyUnknown'),
-                  account.checkedAt ? h('span', { key: 'c' }, '· ' + t('checkedAgo') + ' ' + fmt.ago(account.checkedAt, now)) : null,
+                  status
+                    ? h('i', { key: 'k', style: { ...S.dot, width: '6px', height: '6px', background: configured === false ? T.warn : T.ok } })
+                    : h('span', { key: 'new', style: S.tag }, t('unsaved')),
+                  status
+                    ? configured === true ? t('keyReadyShort') : configured === false ? t('keyMissingShort') : t('keyUnknown')
+                    : null,
+                  status?.checkedAt ? h('span', { key: 'c' }, '· ' + t('checkedAgo') + ' ' + fmt.ago(status.checkedAt, now)) : null,
                 ]),
               ]),
               h('div', { key: 'act', style: { marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' } }, [
-                account.id === active ? h('span', { key: 'cur', style: S.tag }, t('current')) : null,
-                StatePill({ key: 'st', state: account.state, t }),
-                account.alert
+                status && status.id === active ? h('span', { key: 'cur', style: S.tag }, t('current')) : null,
+                status ? StatePill({ key: 'st', state: status.state, t }) : null,
+                status?.alert
                   ? h('span', {
                     key: 'al',
-                    style: { ...S.tag, color: account.alert.level === 'crit' ? T.error : T.warn, borderColor: account.alert.level === 'crit' ? T.error : T.warn },
-                  }, '▲ ' + alertLabel(t, account.alert))
+                    style: { ...S.tag, color: status.alert.level === 'crit' ? T.error : T.warn, borderColor: status.alert.level === 'crit' ? T.error : T.warn },
+                  }, '▲ ' + alertLabel(t, status.alert))
                   : null,
-                account.enabled === false ? h('span', { key: 'off', style: S.tag }, t('disabledChip')) : null,
+                formAccount && formAccount.enabled === false ? h('span', { key: 'off', style: S.tag }, t('disabledChip')) : null,
                 formAccount
                   ? h('span', { key: 'en', style: { display: 'flex', alignItems: 'center', gap: '5px' } }, [
                     h('span', { key: 'l', style: { fontSize: '11px', color: T.muted } }, t('enabledLabel')),
                     Switch({ key: 'sw', checked: formAccount.enabled !== false, onChange: (value) => updateAccount(formIndex, { enabled: value }) }),
                   ])
                   : null,
-                Btn({
+                status ? Btn({
                   key: 'use',
                   label: t('switch'),
-                  disabled: account.id === active,
-                  onClick: () => void statusStore.act({ action: 'switch', accountId: account.id }),
-                }),
-                Btn({ key: 'probe', label: '↻', onClick: () => void statusStore.act({ action: 'probe', accountId: account.id }) }),
+                  disabled: status.id === active,
+                  onClick: () => void statusStore.act({ action: 'switch', accountId: status.id }),
+                }) : null,
+                status ? Btn({ key: 'probe', label: '↻', onClick: () => void statusStore.act({ action: 'probe', accountId: status.id }) }) : null,
               ]),
             ]),
-            account.errorCode || account.lastError
-              ? h('div', { key: 'err', style: { fontSize: '11.5px', color: account.errorCode ? T.warn : T.muted } },
-                errorText(t, account.errorCode) || String(account.lastError ?? ''))
+            status && (status.errorCode || status.lastError)
+              ? h('div', { key: 'err', style: { fontSize: '11.5px', color: status.errorCode ? T.warn : T.muted } },
+                errorText(t, status.errorCode) || String(status.lastError ?? ''))
               : null,
-            h('div', { key: 'q', style: { ...S.quotas, gap: '10px' } }, [
-              quotaBox('r', t('rolling'), account.usage?.rolling, 'rolling'),
-              quotaBox('w', t('weekly'), account.usage?.weekly, 'weekly'),
-              quotaBox('m', t('monthly'), account.usage?.monthly, 'monthly'),
-            ]),
+            status
+              ? h('div', { key: 'q', style: { ...S.quotas, gap: '10px' } }, [
+                quotaBox('r', t('rolling'), status.usage?.rolling, 'rolling'),
+                quotaBox('w', t('weekly'), status.usage?.weekly, 'weekly'),
+                quotaBox('m', t('monthly'), status.usage?.monthly, 'monthly'),
+              ])
+              : h('div', { key: 'q', style: S.hint }, t('newAccountHint')),
             formAccount
               ? h('div', { key: 'edit', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr)', gap: '10px 14px' } }, [
                 Field({ key: 'label', label: t('account') }, TextInput({
@@ -1312,10 +1328,10 @@ window.__ModuleLoader__.load({
                   label: t('apiKeyLabel'),
                   hint: configured === true ? t('keyReady') : configured === false ? t('keyMissing') : undefined,
                 }, TextInput({
-                  value: keyInputs[account.id] ?? '',
+                  value: keyInputs[entry.id] ?? '',
                   type: 'password',
                   placeholder: configured === true ? t('keyStored') : 'sk-…',
-                  onChange: (value) => setKeyInputs({ ...keyInputs, [account.id]: value }),
+                  onChange: (value) => setKeyInputs({ ...keyInputs, [entry.id]: value }),
                 })),
               ])
               : null,
@@ -1325,12 +1341,12 @@ window.__ModuleLoader__.load({
                   key: 'save-key',
                   label: t('saveKey'),
                   variant: 'primary',
-                  disabled: (keyInputs[account.id] ?? '') === '',
+                  disabled: (keyInputs[entry.id] ?? '') === '',
                   onClick: () => void statusStore.act({
                     action: 'set-key',
-                    accountId: account.id,
-                    key: keyInputs[account.id],
-                  }).then(() => setKeyInputs({ ...keyInputs, [account.id]: '' })),
+                    accountId: entry.id,
+                    key: keyInputs[entry.id],
+                  }).then(() => setKeyInputs({ ...keyInputs, [entry.id]: '' })),
                 })
                 : null,
               h('span', { key: 'sp', style: { flex: '1 1 auto' } }),
@@ -1342,7 +1358,9 @@ window.__ModuleLoader__.load({
                   label: t('remove'),
                   variant: 'ghost',
                   onClick: () => {
-                    void statusStore.act({ action: 'remove-account', accountId: account.id }).then(() => setDraft(null))
+                    // A never-saved account only lives in the draft.
+                    if (status) void statusStore.act({ action: 'remove-account', accountId: entry.id }).then(() => setDraft(null))
+                    else removeAccount(formIndex)
                   },
                 })
                 : null,
@@ -1353,7 +1371,7 @@ window.__ModuleLoader__.load({
         byTab.accounts.push(Card({
           key: 'accounts',
           title: `${t('accounts')}`,
-          sub: String(accounts.length),
+          sub: String(orderedAccounts.length),
           actions: [
             Btn({ key: 'add', label: '+ ' + t('addAccount'), onClick: addAccount }),
             Btn({ key: 'u', label: t('refreshUsage'), onClick: () => void statusStore.act({ action: 'refresh-usage' }) }),
