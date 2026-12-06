@@ -4,7 +4,7 @@
 
 ## 一张表
 
-| 能力 | dsh-opencode-go 0.5.2 | dsh-opencode-routing 2.12.1 | dsh-opencode-go-router 0.7.1 | dsh-opencode-session | 本插件 0.2.0 |
+| 能力 | dsh-opencode-go 0.5.2 | dsh-opencode-routing 2.12.1 | dsh-opencode-go-router 0.7.1 | dsh-opencode-session | 本插件 0.3.0 |
 |---|---|---|---|---|---|
 | 接入方式 | 自建 `llm` adapter | 复用 provider + 凭据镜像 | 只挂 request-headers | 补 `globalThis.fetch` | `llm-pi-ai` provider + request-headers + `llm/stream` |
 | 多账号 | ≤20，吐字前换号 | 账号池 + 单模型隔离 + 回退 | 无 | 无 | 账号池 + 单模型隔离 + 回退 |

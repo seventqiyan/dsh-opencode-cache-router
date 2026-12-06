@@ -13,7 +13,7 @@
 
 ```powershell
 # 从 tgz（离线，推荐）
-dsh plugin --profile <profile> add D:\path\dsh-opencode-cache-router-0.2.0.tgz
+dsh plugin --profile <profile> add D:\path\dsh-opencode-cache-router-0.3.0.tgz
 # 或从源码目录
 dsh plugin --profile <profile> add D:\path\opencode-cache-router-project
 ```

@@ -7,7 +7,7 @@
 
 ## 一、我们的现状
 
-版本 0.2.0（GitHub `seventqiyan/dsh-opencode-cache-router`，本地另有两个未推送修复）。
+版本 0.3.0（GitHub `seventqiyan/dsh-opencode-cache-router`）。
 
 | 能力 | 实现程度 |
 |---|---|
