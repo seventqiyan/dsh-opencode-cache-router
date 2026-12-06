@@ -208,6 +208,9 @@ window.__ModuleLoader__.load({
         kpiRequests: 'Requests', kpiHit: 'Cache hit', kpiCost: 'Measured cost', kpiCurrent: 'Active account', decisionsTitle: 'Routing decisions',
         trendTitle: 'Account usage trend', projectionTitle: 'Projected exhaustion', trendEmpty: 'Needs two usage refreshes to draw a trend.',
         ratePerHour: 'Rate (%/h)', etaLabel: 'Projected', lastsUntilReset: 'lasts until reset', window: 'Window', notRising: 'flat',
+        usedSuffix: 'used', renewsOn: 'renews', paceHit: 'On pace to hit the limit', averaging: 'Averaging', perDay: 'a day',
+        officialTrendTitle: 'Official usage trend', perDayLabel: 'per day', monthToDate: 'this month', monthProjected: 'projected month end', daysLeft: 'days left',
+        legendUsage: 'Usage', legendForecast: 'Forecast', legendLimit: 'Limit', noRenewal: 'no renewal date',
         modelDrift: 'Picker vs catalog', missing: 'missing', extra: 'extra',
         syncModels: 'Sync list', driftNone: 'in sync',
         keyReady: 'Key stored — paste a new one to replace it.',
@@ -281,6 +284,9 @@ window.__ModuleLoader__.load({
         kpiRequests: '请求数', kpiHit: '缓存命中', kpiCost: '实测花费', kpiCurrent: '当前账号', decisionsTitle: '路由决策',
         trendTitle: '账号使用趋势', projectionTitle: '预计额度耗尽', trendEmpty: '需要至少两次额度刷新才能画出趋势。',
         ratePerHour: '速率（%/小时）', etaLabel: '预计', lastsUntilReset: '重置前不会耗尽', window: '窗口', notRising: '持平',
+        usedSuffix: '已用', renewsOn: '重置', paceHit: '按当前速度触顶', averaging: '日均', perDay: '',
+        officialTrendTitle: '官方用量趋势', perDayLabel: '日均', monthToDate: '本月已花', monthProjected: '预计月末', daysLeft: '剩余',
+        legendUsage: '使用', legendForecast: '预测', legendLimit: '限额', noRenewal: '无重置时间',
         modelDrift: '选择器 vs 目录', missing: '缺少', extra: '多出',
         syncModels: '同步列表', driftNone: '一致',
         keyReady: '已配置密钥 · 输入新密钥可替换',
@@ -823,41 +829,80 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function Sparkline({ key, history, windowKey, color, projection }) {
+    function TrendChart({ accountLabel, windowLabel, history, windowKey, now, resetsAt, projection, currentPct }) {
       const points = (history ?? []).filter((point) => point && typeof point[windowKey] === 'number')
-      if (points.length < 2) return null
-      const width = 320
-      const height = 88
-      const pad = 6
-      const t0 = points[0].at
-      const t1 = points[points.length - 1].at
-      const span = Math.max(1, t1 - t0)
-      const xAt = (at) => pad + ((at - t0) / span) * (width - pad * 2)
-      const yPct = (pct) => pad + (1 - Math.min(100, Math.max(0, pct)) / 100) * (height - pad * 2)
-      const line = points.map((point) => xAt(point.at).toFixed(1) + ',' + yPct(point[windowKey]).toFixed(1)).join(' ')
+      if (points.length < 2) return h('div', { style: S.empty }, t('trendEmpty'))
       const last = points[points.length - 1]
-      const eta = projection && typeof projection.etaMs === 'number' && projection.etaMs > 0 ? projection.etaMs : null
-      return h('svg', {
-        key,
-        viewBox: '0 0 ' + width + ' ' + height,
-        preserveAspectRatio: 'none',
-        style: { width: '100%', height: '88px', display: 'block' },
-      }, [
-        ...[0, 50, 100].map((value) => h('line', {
-          key: 'g' + value, x1: pad, y1: yPct(value), x2: width - pad, y2: yPct(value),
-          stroke: T.border, strokeWidth: '1',
-        })),
-        h('polyline', {
-          key: 'line', points: line, fill: 'none', stroke: color, strokeWidth: '2',
-          strokeLinejoin: 'round', strokeLinecap: 'round',
-        }),
-        eta === null ? null : h('line', {
-          key: 'proj',
-          x1: xAt(last.at), y1: yPct(last[windowKey]),
-          x2: Math.min(width - pad, xAt(last.at + eta)), y2: yPct(100),
-          stroke: color, strokeWidth: '1.5', strokeDasharray: '4 4', opacity: 0.65,
-        }),
-        h('circle', { key: 'dot', cx: xAt(last.at), cy: yPct(last[windowKey]), r: '3', fill: color }),
+      const pct = typeof currentPct === 'number' ? currentPct : last[windowKey]
+      const color = quotaColor(windowKey, pct)
+      const rate = projection && typeof projection.ratePerHour === 'number' ? projection.ratePerHour : null
+      const resetTs = Number.isFinite(resetsAt) ? resetsAt : null
+      const endTs = resetTs !== null ? resetTs : now + 7 * 24 * 3_600_000
+      const projectedEnd = rate !== null && rate > 0 ? pct + rate * ((endTs - last.at) / 3_600_000) : null
+      const yMax = Math.max(120, Math.ceil(Math.max(pct, projectedEnd ?? pct, 100) / 50) * 50)
+      const x0 = points[0].at
+      const x1 = Math.max(endTs, last.at + 30 * 60_000)
+      const width = 640
+      const height = 210
+      const padL = 34
+      const padR = 46
+      const padT = 12
+      const padB = 26
+      const xAt = (at) => padL + ((at - x0) / (x1 - x0)) * (width - padL - padR)
+      const yPct = (value) => padT + (1 - Math.min(yMax, Math.max(0, value)) / yMax) * (height - padT - padB)
+      const usageLine = points.map((point) => xAt(point.at).toFixed(1) + ',' + yPct(point[point[windowKey]] ?? point[windowKey]).toFixed(1)).join(' ')
+      const bottom = yPct(0)
+      const areaPath = 'M ' + xAt(points[0].at).toFixed(1) + ' ' + yPct(points[0][windowKey]).toFixed(1) + ' L '
+        + points.slice(1).map((point) => xAt(point.at).toFixed(1) + ' ' + yPct(point[windowKey]).toFixed(1)).join(' L ')
+        + ' L ' + xAt(last.at).toFixed(1) + ' ' + bottom.toFixed(1) + ' L ' + xAt(points[0].at).toFixed(1) + ' ' + bottom.toFixed(1) + ' Z'
+      const yTicks = [0, 50, 100, 150].filter((value) => value <= yMax)
+      const xTicks = [0, 1 / 3, 2 / 3, 1].map((ratio) => x0 + (x1 - x0) * ratio)
+      const formatDate = (ts) => {
+        try { return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) } catch { return '' }
+      }
+      const resetText = resetTs !== null ? t('renewsOn') + ' ' + formatDate(resetTs) : t('noRenewal')
+      const paceText = rate !== null && rate > 0
+        ? (projectedEnd !== null && projectedEnd > 100 ? t('paceHit') + ' ' + formatDate(last.at + ((100 - pct) / rate) * 3_600_000) : t('lastsUntilReset'))
+        : t('notRising')
+      const averaging = rate !== null && rate > 0 ? (rate * 24).toFixed(2) + '%' : '—'
+      const forecastEnd = projectedEnd === null ? null : Math.max(pct, projectedEnd)
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '10px' } }, [
+        h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' } }, [
+          h('span', { style: { fontSize: '18px', fontWeight: 600, letterSpacing: '-0.01em' } }, windowLabel + ' ' + fmt.pct(pct) + ' ' + t('usedSuffix')),
+          h('span', { style: S.hint }, accountLabel + ' · ' + resetText + ' · ' + paceText),
+        ]),
+        h('svg', { viewBox: '0 0 ' + width + ' ' + height, preserveAspectRatio: 'none', style: { width: '100%', height: '210px', display: 'block' } }, [
+          ...yTicks.map((value) => h('line', { key: 'gy' + value, x1: padL, y1: yPct(value), x2: width - padR, y2: yPct(value), stroke: T.border, strokeWidth: '1' })),
+          ...yTicks.map((value) => h('text', { key: 'ty' + value, x: padL - 6, y: yPct(value) + 3, textAnchor: 'end', fontSize: '10', fill: T.muted }, value + '%')),
+          h('line', { key: 'limit', x1: padL, y1: yPct(100), x2: width - padR, y2: yPct(100), stroke: T.muted, strokeWidth: '1', strokeDasharray: '4 4' }),
+          h('path', { key: 'area', d: areaPath, fill: color, fillOpacity: 0.10, stroke: 'none' }),
+          h('polyline', { key: 'use', points: usageLine, fill: 'none', stroke: color, strokeWidth: '2', strokeLinejoin: 'round', strokeLinecap: 'round' }),
+          forecastEnd === null ? null : h('line', {
+            key: 'fc',
+            x1: xAt(last.at), y1: yPct(pct), x2: xAt(endTs), y2: yPct(Math.min(yMax, forecastEnd)),
+            stroke: T.warn, strokeWidth: '1.5', strokeDasharray: '5 4',
+          }),
+          h('circle', { key: 'lastDot', cx: xAt(last.at), cy: yPct(pct), r: '3', fill: 'none', stroke: color, strokeWidth: '2' }),
+          forecastEnd === null ? null : h('circle', { key: 'endDot', cx: xAt(endTs), cy: yPct(Math.min(yMax, forecastEnd)), r: '3', fill: 'none', stroke: T.warn, strokeWidth: '2' }),
+          forecastEnd === null ? null : h('text', {
+            key: 'endText', x: xAt(endTs) - 2, y: yPct(Math.min(yMax, forecastEnd)) - 8,
+            textAnchor: 'end', fontSize: '10', fill: T.warn,
+          }, Math.round(forecastEnd) + '%'),
+          ...xTicks.map((ts, index) => h('text', {
+            key: 'tx' + index, x: xAt(ts), y: height - 8,
+            textAnchor: index === 0 ? 'start' : index === xTicks.length - 1 ? 'end' : 'middle',
+            fontSize: '10', fill: T.muted,
+          }, formatDate(ts))),
+          ...xTicks.map((ts, index) => h('line', { key: 'gx' + index, x1: xAt(ts), y1: height - padB, x2: xAt(ts), y2: height - padB - 4, stroke: T.border, strokeWidth: '1' })),
+        ]),
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' } }, [
+          h('span', { style: S.hint }, t('averaging') + ' ' + averaging + ' ' + t('perDay')),
+          h('span', { style: { marginLeft: 'auto', display: 'flex', gap: '12px', alignItems: 'center', fontSize: '11px', color: T.muted } }, [
+            h('span', { key: 'lu', style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } }, [h('i', { key: 'd', style: { width: '10px', height: '2px', background: color, borderRadius: '2px' } }), t('legendUsage')]),
+            h('span', { key: 'lf', style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } }, [h('i', { key: 'd', style: { width: '10px', height: '2px', background: T.warn, borderRadius: '2px' } }), t('legendForecast')]),
+            h('span', { key: 'll', style: { display: 'inline-flex', alignItems: 'center', gap: '5px' } }, [h('i', { key: 'd', style: { width: '10px', height: '2px', background: T.muted, borderRadius: '2px' } }), t('legendLimit')]),
+          ]),
+        ]),
       ])
     }
 
@@ -950,6 +995,7 @@ window.__ModuleLoader__.load({
         const [modelSearch, setModelSearch] = React.useState('')
         const [modelApply, setModelApply] = React.useState({ status: 'idle', note: '' })
         const [tab, setTab] = React.useState('overview')
+        const [trendWindow, setTrendWindow] = React.useState('monthly')
 
         if (!data) {
           return h('div', { style: S.root }, [
@@ -1385,36 +1431,96 @@ window.__ModuleLoader__.load({
 
         // usage trend + projected exhaustion, from the recorded /usage snapshots
         if (accounts.length > 0) {
-          const windows = [['rolling', t('rolling')], ['weekly', t('weekly')], ['monthly', t('monthly')]]
           byTab.quota.push(Card({
             key: 'trend',
             title: '📈 ' + t('trendTitle'),
-            children: accounts.map((account) => {
-              const history = account.history ?? []
-              return h('div', { key: 'acct-' + account.id, style: { ...S.account, gap: '8px' } }, [
-                h('div', { key: 'h', style: { display: 'flex', alignItems: 'baseline', gap: '8px' } }, [
-                  h('span', { key: 'n', style: S.accountName }, account.label ?? account.id),
-                  h('span', { key: 'u', style: S.hint }, account.checkedAt ? fmt.ago(account.checkedAt, now) : ''),
-                ]),
-                history.length < 2
-                  ? h('div', { key: 'e', style: S.hint }, t('trendEmpty'))
-                  : h('div', { key: 'charts', style: { display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '14px' } },
-                    windows.map(([key, label]) => h('div', { key }, [
-                      h('div', { key: 'l', style: { ...S.qTop, justifyContent: 'space-between', marginBottom: '2px' } }, [
-                        h('span', { key: 'k', style: { color: T.muted, fontSize: '11px' } }, label),
-                        h('span', { key: 'v', style: { fontSize: '12px', fontWeight: 600 } }, fmt.pct(account.usage?.[key]?.pct)),
-                      ]),
-                      Sparkline({
-                        key: 's',
-                        history,
-                        windowKey: key,
-                        color: quotaColor(key, account.usage?.[key]?.pct ?? 0),
-                        projection: account.projection?.[key] ?? null,
-                      }),
-                    ]))),
-              ])
+            actions: Seg({
+              key: 'tw',
+              value: trendWindow,
+              options: [['rolling', t('rolling')], ['weekly', t('weekly')], ['monthly', t('monthly')]].map(function (pair) { return { value: pair[0], label: pair[1] } }),
+              onChange: (value) => setTrendWindow(value),
             }),
+            children: accounts.map((account) => h('div', {
+              key: 'acct-' + account.id,
+              style: { ...S.account, gap: '8px' },
+            }, [
+              TrendChart({
+                key: 'chart',
+                accountLabel: account.label ?? account.id,
+                windowLabel: t(trendWindow),
+                history: account.history ?? [],
+                windowKey: trendWindow,
+                now,
+                resetsAt: Date.parse(String(account.usage?.[trendWindow]?.resetsAt ?? '')),
+                projection: account.projection?.[trendWindow] ?? null,
+                currentPct: account.usage?.[trendWindow]?.pct,
+              }),
+            ])),
           }))
+
+          // official daily cost series + month-end projection (settled console data)
+          (function officialTrend() {
+            const report = data.report
+            const days = (report?.data?.byDay ?? []).slice().sort((a, b) => (a.day < b.day ? -1 : 1))
+            if (days.length < 2) return
+            const nowDate = new Date(now)
+            const monthPrefix = nowDate.toISOString().slice(0, 7)
+            let monthToDate = 0
+            for (const entry of days) {
+              if (String(entry.day).startsWith(monthPrefix)) monthToDate += entry.costUsd ?? 0
+            }
+            const tail = days.slice(-7)
+            const avg = tail.reduce((sum, entry) => sum + (entry.costUsd ?? 0), 0) / Math.max(1, tail.length)
+            const monthEnd = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth() + 1, 0, 23, 59, 59)
+            const dayMs = 86_400_000
+            const daysLeft = Math.max(0, Math.ceil((monthEnd - now) / dayMs))
+            const projected = monthToDate + avg * daysLeft
+            const color = T.ok
+            const width = 640
+            const height = 200
+            const padL = 46
+            const padR = 54
+            const padT = 12
+            const padB = 26
+            const x0 = Date.parse(days[0].day)
+            const x1 = Math.max(monthEnd, Date.parse(days[days.length - 1].day) + dayMs)
+            const peak = days.reduce((max, entry) => Math.max(max, entry.costUsd ?? 0), 0)
+            const yMax = Math.max(0.01, Math.max(peak, avg) * 1.15)
+            const xAt = (at) => padL + ((at - x0) / (x1 - x0)) * (width - padL - padR)
+            const yAt = (value) => padT + (1 - Math.min(yMax, Math.max(0, value)) / yMax) * (height - padT - padB)
+            const fmtDay = (ts) => {
+              try { return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) } catch { return '' }
+            }
+            const line = days.map((entry) => xAt(Date.parse(entry.day)).toFixed(1) + ',' + yAt(entry.costUsd ?? 0).toFixed(1)).join(' ')
+            const lastDay = days[days.length - 1]
+            const yTicks = [0, yMax / 2, yMax]
+            const xTicks = [0, 1 / 3, 2 / 3, 1].map((ratio) => x0 + (x1 - x0) * ratio)
+            byTab.quota.push(Card({
+              key: 'officialTrend',
+              title: '🧾 ' + t('officialTrendTitle'),
+              actions: Seg({
+                key: 'range',
+                value: report?.range ?? '7d',
+                options: ['7d', '30d', '90d'].map((range) => ({ value: range, label: range })),
+                onChange: (range) => void statusStore.act({ action: 'report', range }),
+              }),
+              children: [
+                h('div', { style: { display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' } }, [
+                  h('span', { style: { fontSize: '18px', fontWeight: 600 } }, fmt.usd(monthToDate) + ' ' + t('monthToDate')),
+                  h('span', { style: S.hint }, t('perDayLabel') + ' ' + fmt.usd(avg) + ' · ' + t('monthProjected') + ' ' + fmt.usd(projected) + (daysLeft > 0 ? ' · ' + t('daysLeft') + ' ' + daysLeft + 'd' : '')),
+                ]),
+                h('svg', { viewBox: '0 0 ' + width + ' ' + height, preserveAspectRatio: 'none', style: { width: '100%', height: '200px', display: 'block' } }, [
+                  ...yTicks.map((value, index) => h('line', { key: 'gy' + index, x1: padL, y1: yAt(value), x2: width - padR, y2: yAt(value), stroke: T.border, strokeWidth: '1' })),
+                  ...yTicks.map((value, index) => h('text', { key: 'ty' + index, x: padL - 6, y: yAt(value) + 3, textAnchor: 'end', fontSize: '10', fill: T.muted }, fmt.usd(value))),
+                  h('path', { key: 'area', d: 'M ' + xAt(x0).toFixed(1) + ' ' + yAt(days[0].costUsd ?? 0).toFixed(1) + ' L ' + days.slice(1).map((entry) => xAt(Date.parse(entry.day)).toFixed(1) + ' ' + yAt(entry.costUsd ?? 0).toFixed(1)).join(' L ') + ' L ' + xAt(Date.parse(lastDay.day)).toFixed(1) + ' ' + yAt(0).toFixed(1) + ' L ' + xAt(x0).toFixed(1) + ' ' + yAt(0).toFixed(1) + ' Z', fill: color, fillOpacity: 0.10 }),
+                  h('polyline', { key: 'line', points: line, fill: 'none', stroke: color, strokeWidth: '2', strokeLinejoin: 'round', strokeLinecap: 'round' }),
+                  daysLeft === 0 ? null : h('line', { key: 'fc', x1: xAt(Date.parse(lastDay.day)), y1: yAt(avg), x2: xAt(monthEnd), y2: yAt(avg), stroke: T.warn, strokeWidth: '1.5', strokeDasharray: '5 4' }),
+                  h('circle', { key: 'dot', cx: xAt(Date.parse(lastDay.day)), cy: yAt(lastDay.costUsd ?? 0), r: '3', fill: 'none', stroke: color, strokeWidth: '2' }),
+                  ...xTicks.map((ts, index) => h('text', { key: 'tx' + index, x: xAt(ts), y: height - 8, textAnchor: index === 0 ? 'start' : index === xTicks.length - 1 ? 'end' : 'middle', fontSize: '10', fill: T.muted }, fmtDay(ts))),
+                ]),
+              ],
+            }))
+          })()
 
           const projectionRows = []
           for (const account of accounts) {

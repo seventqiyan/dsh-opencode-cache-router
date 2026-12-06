@@ -1,6 +1,6 @@
 {
   "name": "dsh-opencode-cache-router",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "private": true,
   "description": "OpenCode Go account pool, quota failover and cache-aware routing for DeepSeek Harness",
   "type": "module",
