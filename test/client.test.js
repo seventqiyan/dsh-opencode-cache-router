@@ -298,3 +298,22 @@ test('quota alerts and localized error codes show up on the account card', async
   assert.ok(text.includes('API key is invalid or revoked'))
   assert.ok(!text.includes('raw provider text'), 'a known code wins over the raw message')
 })
+
+test('an available update renders the notice with a release link', async () => {
+  const registration = await loadPanel({
+    payload: {
+      ...baseStatus,
+      update: {
+        checkedAt: Date.now(),
+        latest: '0.6.0',
+        url: 'https://github.com/seventqiyan/dsh-opencode-cache-router/releases/tag/v0.6.0',
+        available: true,
+        command: 'dsh plugin --profile <profile> add https://example.test/pkg.tgz',
+      },
+    },
+  })
+  const text = textOf(await renderSettled(registration))
+  assert.ok(text.includes('New version'))
+  assert.ok(text.includes('0.6.0'))
+  assert.ok(text.includes('View release'))
+})

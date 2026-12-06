@@ -29,6 +29,7 @@ import { classifyFailure, FAILURE } from './lib/failover.js'
 import { createStatusHandler } from './lib/http.js'
 import { createMeter, newRouteId } from './lib/metrics.js'
 import { alertFor, appendUsagePoint, projectAll } from './lib/trend.js'
+import { installCommand, isNewer } from './lib/update.js'
 import { createPool } from './lib/pool.js'
 import { fingerprint, prefixChange } from './lib/prefix.js'
 import { aggregateReport, fetchReport } from './lib/report.js'
@@ -39,7 +40,7 @@ import { fetchUsage, isExhausted, maxUsedPct, resetAt } from './lib/usage.js'
 /** The relay routing header this plugin owns. */
 export const HEADER = 'x-opencode-session'
 /** Package version stamped into the status document. */
-export const PLUGIN_VERSION = '0.5.1'
+export const PLUGIN_VERSION = '0.6.0'
 /** Status endpoint the Settings page reads. */
 export const STATUS_PATH = '/opencode-cache-router/status'
 /**
@@ -130,6 +131,7 @@ export function createRouter({
   let conflictCheckedAt = null
   let errorMessage = null
   let diagnostics = { duplicateRows: 0, profilePatch: null }
+  let updateInfo = null
   let routesCache = { at: 0, value: null }
 
   /** Cached view of the providers/models DSH currently offers (30 s TTL). */
@@ -1045,6 +1047,9 @@ export function createRouter({
       return { accountId, stored: true }
     },
     /** Minimal quota view used to decide the usage polling cadence. */
+    setUpdate(next) {
+      updateInfo = next
+    },
     quotaSnapshot() {
       const snapshot = {}
       for (const [accountId, entry] of Object.entries(quota)) {
@@ -1149,6 +1154,7 @@ export function createRouter({
         version: PLUGIN_VERSION,
         wiring: { ...wiring },
         diagnostics,
+        update: updateInfo,
         routes: routesSnapshot(),
         now,
       })
@@ -1517,7 +1523,33 @@ export function apply(ctx, rawConfig) {
   try {
     ctx.effect(() => {
       refreshConflicts()
+      const UPDATE_REPO = 'seventqiyan/dsh-opencode-cache-router'
+      let updateTimer = null
+      const checkForUpdate = async () => {
+        if (config.updateCheck === false) return
+        try {
+          const response = await fetch(`https://api.github.com/repos/${UPDATE_REPO}/releases/latest`, {
+            headers: { accept: 'application/vnd.github+json', 'user-agent': 'dsh-opencode-cache-router' },
+          })
+          if (!response.ok) return
+          const release = await response.json()
+          const latest = String(release?.tag_name ?? '').replace(/^v/i, '')
+          if (latest === '') return
+          router.setUpdate({
+            checkedAt: now(),
+            latest,
+            url: typeof release.html_url === 'string' ? release.html_url : null,
+            available: isNewer(PLUGIN_VERSION, latest),
+            command: installCommand(UPDATE_REPO, latest, 'dsh-opencode-cache-router'),
+          })
+        } catch {
+          // Offline / rate limited: stay silent, the panel must not warn about it.
+        }
+      }
       const boot = () => {
+        void checkForUpdate()
+        updateTimer = setInterval(() => void checkForUpdate(), 24 * 3_600_000)
+        updateTimer.unref?.()
         void scanProfilePatch()
         void (async () => {
           await router.refreshUsage(null)
@@ -1563,7 +1595,7 @@ export function apply(ctx, rawConfig) {
       info(`active: provider=${config.providerId} accounts=${config.accounts.length} mode=${config.mode}`)
       return async () => {
         disposed = true
-        for (const id of [timer, usageTimer, catalogTimer, reportTimer]) {
+        for (const id of [timer, usageTimer, catalogTimer, reportTimer, updateTimer]) {
         if (id === null) continue
         clearInterval(id)
         clearTimeout(id)

@@ -212,6 +212,7 @@ window.__ModuleLoader__.load({
         officialTrendTitle: 'Official usage trend', perDayLabel: 'per day', monthToDate: 'this month', monthProjected: 'projected month end', daysLeft: 'days left',
         alertCrit: 'Quota critical', alertWarn: 'Quota high', alertSoon: 'likely to hit the limit soon',
         fallbackOrder: 'Fallback order', moveUp: 'Move up', moveDown: 'Move down',
+        updateAvailable: 'New version', updateView: 'View release', updateCopy: 'Copy install command', updateCopied: 'Copied', updateLater: 'Later',
         errInvalidKey: 'API key is invalid or revoked', errNotSubscribed: 'This account has no OpenCode Go subscription',
         errAuth: 'Authentication failed', errQuota: 'Quota exhausted', errRateLimit: 'Rate limited',
         legendUsage: 'Usage', legendForecast: 'Forecast', legendLimit: 'Limit', noRenewal: 'no renewal date',
@@ -292,6 +293,7 @@ window.__ModuleLoader__.load({
         officialTrendTitle: '官方用量趋势', perDayLabel: '日均', monthToDate: '本月已花', monthProjected: '预计月末', daysLeft: '剩余',
         alertCrit: '额度告警', alertWarn: '额度偏高', alertSoon: '预计很快触顶',
         fallbackOrder: '回退顺序', moveUp: '上移', moveDown: '下移',
+        updateAvailable: '有新版本', updateView: '查看更新', updateCopy: '复制安装命令', updateCopied: '已复制', updateLater: '以后再说',
         errInvalidKey: '密钥无效或已被撤销', errNotSubscribed: '该账号未订阅 OpenCode Go',
         errAuth: '认证失败', errQuota: '额度耗尽', errRateLimit: '触发限流',
         legendUsage: '使用', legendForecast: '预测', legendLimit: '限额', noRenewal: '无重置时间',
@@ -1025,6 +1027,8 @@ window.__ModuleLoader__.load({
         const [modelApply, setModelApply] = React.useState({ status: 'idle', note: '' })
         const [tab, setTab] = React.useState('overview')
         const [trendWindow, setTrendWindow] = React.useState('monthly')
+        const [updateDismissed, setUpdateDismissed] = React.useState(false)
+        const [updateCopied, setUpdateCopied] = React.useState(false)
 
         if (!data) {
           return h('div', { style: S.root }, [
@@ -1291,6 +1295,39 @@ window.__ModuleLoader__.load({
               style: worst.alert.level === 'crit' ? S.bannerErr : S.bannerWarn,
             }, [worst.label ?? worst.id, alertLabel(t, worst.alert), eta].filter(Boolean).join(' · ')))
           }
+        }
+
+        if (!updateDismissed && data.update?.available === true) {
+          const copy = () => {
+            try {
+              const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : null
+              if (clipboard && typeof clipboard.writeText === 'function') {
+                void clipboard.writeText(String(data.update.command ?? '')).then(() => setUpdateCopied(true)).catch(() => {})
+                return
+              }
+            } catch {
+              // Clipboard may be blocked; the command stays visible in the title.
+            }
+          }
+          blocks.push(h('div', {
+            key: 'update',
+            style: { ...S.bannerWarn, display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' },
+          }, [
+            h('span', { key: 't' }, t('updateAvailable') + ' ' + (data.update.latest ?? '')),
+            data.update.url
+              ? h('a', {
+                key: 'v',
+                href: data.update.url,
+                target: '_blank',
+                rel: 'noopener noreferrer',
+                style: { color: T.text, fontSize: '12px', textDecoration: 'underline' },
+              }, t('updateView'))
+              : null,
+            data.update.command
+              ? Btn({ key: 'c', label: updateCopied ? t('updateCopied') : t('updateCopy'), onClick: copy })
+              : null,
+            Btn({ key: 'x', label: t('updateLater'), variant: 'ghost', onClick: () => setUpdateDismissed(true) }),
+          ]))
         }
 
         blocks.push(h('div', { key: 'tabs', style: S.tabs }, [
