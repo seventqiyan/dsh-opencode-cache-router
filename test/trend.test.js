@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { appendUsagePoint, projectAll, projectWindow } from '../lib/trend.js'
+import { alertFor, appendUsagePoint, projectAll, projectWindow } from '../lib/trend.js'
 
 const NOW = 1_800_000_000_000
 
@@ -54,4 +54,28 @@ test('projectAll reports only windows with enough history', () => {
   assert.ok(all.rolling)
   assert.equal(all.weekly.etaMs, null)
   assert.equal(all.monthly.etaMs, null)
+})
+
+test('each window uses its own lookback: a 3h-old point is ignored for rolling', () => {
+  const history = [
+    { at: NOW - 3 * 3_600_000, rolling: 1 },
+    { at: NOW - 3_600_000, rolling: 10 },
+    { at: NOW, rolling: 20 },
+  ]
+  const projection = projectWindow(history, 'rolling', { now: NOW })
+  assert.ok(projection)
+  assert.equal(projection.samples, 2)
+  // weekly still sees all three
+  const weekly = [{ at: NOW - 3 * 3_600_000, weekly: 1 }, { at: NOW - 3_600_000, weekly: 10 }, { at: NOW, weekly: 20 }]
+  assert.equal(projectWindow(weekly, 'weekly', { now: NOW }).samples, 3)
+})
+
+test('alertFor reports critical at 95% or when exhaustion is imminent', () => {
+  const usage = { rolling: { pct: 20 }, weekly: { pct: 82 }, monthly: { pct: 50 } }
+  const projection = { monthly: { etaMs: 30 * 60_000 } }
+  const alert = alertFor(usage, projection)
+  assert.equal(alert.level, 'crit')
+  assert.equal(alert.window, 'monthly')
+  assert.equal(alertFor({ rolling: { pct: 81 } }, {}).level, 'warn')
+  assert.equal(alertFor({ rolling: { pct: 10 } }, {}), null)
 })

@@ -269,3 +269,32 @@ test('the quota trend renders for an account with history', async () => {
   assert.ok(text.includes('95%'))
   assert.ok(text.includes('Official usage trend'))
 })
+
+test('quota alerts and localized error codes show up on the account card', async () => {
+  const now = Date.now()
+  const registration = await loadPanel({
+    payload: {
+      ...baseStatus,
+      accounts: [{
+        id: 'backup',
+        label: 'Backup',
+        plan: 'go',
+        state: 'auth-blocked',
+        enabled: true,
+        keyConfigured: true,
+        usedPct: 95,
+        checkedAt: now,
+        usage: { rolling: { pct: 10 }, weekly: { pct: 60 }, monthly: { pct: 95 } },
+        history: [],
+        projection: {},
+        alert: { level: 'crit', window: 'monthly', pct: 95, etaMs: 30 * 60_000 },
+        errorCode: 'invalid-key',
+        lastError: 'raw provider text',
+      }],
+    },
+  })
+  const text = textOf(await renderSettled(registration))
+  assert.ok(text.includes('Quota critical'))
+  assert.ok(text.includes('API key is invalid or revoked'))
+  assert.ok(!text.includes('raw provider text'), 'a known code wins over the raw message')
+})

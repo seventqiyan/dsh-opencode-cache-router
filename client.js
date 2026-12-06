@@ -210,6 +210,9 @@ window.__ModuleLoader__.load({
         ratePerHour: 'Rate (%/h)', etaLabel: 'Projected', lastsUntilReset: 'lasts until reset', window: 'Window', notRising: 'flat',
         usedSuffix: 'used', renewsOn: 'renews', paceHit: 'On pace to hit the limit', averaging: 'Averaging', perDay: 'a day',
         officialTrendTitle: 'Official usage trend', perDayLabel: 'per day', monthToDate: 'this month', monthProjected: 'projected month end', daysLeft: 'days left',
+        alertCrit: 'Quota critical', alertWarn: 'Quota high', alertSoon: 'likely to hit the limit soon',
+        errInvalidKey: 'API key is invalid or revoked', errNotSubscribed: 'This account has no OpenCode Go subscription',
+        errAuth: 'Authentication failed', errQuota: 'Quota exhausted', errRateLimit: 'Rate limited',
         legendUsage: 'Usage', legendForecast: 'Forecast', legendLimit: 'Limit', noRenewal: 'no renewal date',
         modelDrift: 'Picker vs catalog', missing: 'missing', extra: 'extra',
         syncModels: 'Sync list', driftNone: 'in sync',
@@ -286,6 +289,9 @@ window.__ModuleLoader__.load({
         ratePerHour: '速率（%/小时）', etaLabel: '预计', lastsUntilReset: '重置前不会耗尽', window: '窗口', notRising: '持平',
         usedSuffix: '已用', renewsOn: '重置', paceHit: '按当前速度触顶', averaging: '日均', perDay: '',
         officialTrendTitle: '官方用量趋势', perDayLabel: '日均', monthToDate: '本月已花', monthProjected: '预计月末', daysLeft: '剩余',
+        alertCrit: '额度告警', alertWarn: '额度偏高', alertSoon: '预计很快触顶',
+        errInvalidKey: '密钥无效或已被撤销', errNotSubscribed: '该账号未订阅 OpenCode Go',
+        errAuth: '认证失败', errQuota: '额度耗尽', errRateLimit: '触发限流',
         legendUsage: '使用', legendForecast: '预测', legendLimit: '限额', noRenewal: '无重置时间',
         modelDrift: '选择器 vs 目录', missing: '缺少', extra: '多出',
         syncModels: '同步列表', driftNone: '一致',
@@ -906,6 +912,24 @@ window.__ModuleLoader__.load({
       ])
     }
 
+    const ERROR_CODE_KEYS = {
+      'invalid-key': 'errInvalidKey',
+      'not-subscribed': 'errNotSubscribed',
+      auth: 'errAuth',
+      quota: 'errQuota',
+      'rate-limit': 'errRateLimit',
+    }
+
+    function errorText(t, code) {
+      const key = code ? ERROR_CODE_KEYS[code] : null
+      return key ? t(key) : ''
+    }
+
+    function alertLabel(t, alert) {
+      if (!alert) return ''
+      return t(alert.level === 'crit' ? 'alertCrit' : 'alertWarn') + ' · ' + t(alert.window) + ' ' + fmt.pct(alert.pct)
+    }
+
     function StatePill({ key, state, t }) {
       const label = t(state)
       const tone = state === 'ready' ? 'ok' : state === 'auth-blocked' || state === 'exhausted' ? 'err' : 'warn'
@@ -1211,6 +1235,12 @@ window.__ModuleLoader__.load({
             h('div', { key: 'act', style: { marginLeft: 'auto', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' } }, [
               account.id === active ? h('span', { key: 'cur', style: S.tag }, t('current')) : null,
               StatePill({ key: 'st', state: account.state, t }),
+              account.alert
+                ? h('span', {
+                  key: 'al',
+                  style: { ...S.tag, color: account.alert.level === 'crit' ? T.error : T.warn, borderColor: account.alert.level === 'crit' ? T.error : T.warn },
+                }, '▲ ' + alertLabel(t, account.alert))
+                : null,
               account.enabled === false ? h('span', { key: 'off', style: S.tag }, t('disabledChip')) : null,
               Btn({
                 key: 'use',
@@ -1225,12 +1255,30 @@ window.__ModuleLoader__.load({
               }),
             ]),
           ]),
+          account.errorCode || account.lastError
+            ? h('div', { key: 'err', style: { fontSize: '11.5px', color: account.errorCode ? T.warn : T.muted } },
+              errorText(t, account.errorCode) || String(account.lastError ?? ''))
+            : null,
           h('div', { key: 'q', style: S.quotas }, [
             QuotaBar({ key: 'r', label: t('rolling'), pct: account.usage?.rolling?.pct, kind: 'rolling', resetsAt: account.usage?.rolling?.resetsAt }),
             QuotaBar({ key: 'w', label: t('weekly'), pct: account.usage?.weekly?.pct, kind: 'weekly', resetsAt: account.usage?.weekly?.resetsAt }),
             QuotaBar({ key: 'm', label: t('monthly'), pct: account.usage?.monthly?.pct, kind: 'monthly', resetsAt: account.usage?.monthly?.resetsAt }),
           ]),
         ]))
+
+        {
+          const alerts = accounts
+            .filter((account) => account.alert)
+            .sort((a, b) => (b.alert.level === 'crit' ? 1 : 0) - (a.alert.level === 'crit' ? 1 : 0) || b.alert.pct - a.alert.pct)
+          const worst = alerts[0]
+          if (worst) {
+            const eta = typeof worst.alert.etaMs === 'number' && worst.alert.etaMs > 0 ? fmt.countdown(now + worst.alert.etaMs, now) + ' · ' + t('alertSoon') : ''
+            blocks.push(h('div', {
+              key: 'quota-alert',
+              style: worst.alert.level === 'crit' ? S.bannerErr : S.bannerWarn,
+            }, [worst.label ?? worst.id, alertLabel(t, worst.alert), eta].filter(Boolean).join(' · ')))
+          }
+        }
 
         blocks.push(h('div', { key: 'tabs', style: S.tabs }, [
           [['overview', t('tabOverview')], ['accounts', t('tabAccounts')], ['quota', t('tabQuota')], ['models', t('tabModels')], ['advanced', t('tabConfig')]]
@@ -1470,7 +1518,9 @@ window.__ModuleLoader__.load({
             for (const entry of days) {
               if (String(entry.day).startsWith(monthPrefix)) monthToDate += entry.costUsd ?? 0
             }
-            const tail = days.slice(-7)
+            const todayKey = nowDate.toISOString().slice(0, 10)
+            const settledDays = days.filter((entry) => entry.day < todayKey)
+            const tail = (settledDays.length >= 2 ? settledDays : days).slice(-7)
             const avg = tail.reduce((sum, entry) => sum + (entry.costUsd ?? 0), 0) / Math.max(1, tail.length)
             const monthEnd = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth() + 1, 0, 23, 59, 59)
             const dayMs = 86_400_000
@@ -2040,9 +2090,11 @@ window.__ModuleLoader__.load({
         }
 
         const monthly = account?.usage?.monthly?.pct
-        const tone = typeof monthly === 'number'
-          ? (monthly >= 100 ? T.error : monthly >= 90 ? T.warn : T.ok)
-          : T.idle
+        const tone = account?.alert
+          ? (account.alert.level === 'crit' ? T.error : T.warn)
+          : typeof monthly === 'number'
+            ? (monthly >= 95 ? T.error : monthly >= 80 ? T.warn : T.ok)
+            : T.idle
 
         if (wide === false) {
           return h('button', {

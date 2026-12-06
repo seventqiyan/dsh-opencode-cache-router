@@ -28,7 +28,7 @@ import { ACTIONS, classifyHeader, decide, lastHitPct } from './lib/decision.js'
 import { classifyFailure, FAILURE } from './lib/failover.js'
 import { createStatusHandler } from './lib/http.js'
 import { createMeter, newRouteId } from './lib/metrics.js'
-import { appendUsagePoint, projectAll } from './lib/trend.js'
+import { alertFor, appendUsagePoint, projectAll } from './lib/trend.js'
 import { createPool } from './lib/pool.js'
 import { fingerprint, prefixChange } from './lib/prefix.js'
 import { aggregateReport, fetchReport } from './lib/report.js'
@@ -39,7 +39,7 @@ import { fetchUsage, isExhausted, maxUsedPct, resetAt } from './lib/usage.js'
 /** The relay routing header this plugin owns. */
 export const HEADER = 'x-opencode-session'
 /** Package version stamped into the status document. */
-export const PLUGIN_VERSION = '0.4.2'
+export const PLUGIN_VERSION = '0.5.0'
 /** Status endpoint the Settings page reads. */
 export const STATUS_PATH = '/opencode-cache-router/status'
 /**
@@ -361,12 +361,8 @@ export function createRouter({
     if (!accountId) return
     const at = now()
     if (failure.kind === FAILURE.AUTH) {
-      const message = failure.authKind === 'invalid-key'
-        ? 'API key 无效或已被撤销 (401)'
-        : failure.authKind === 'not-subscribed'
-          ? '该账号未订阅 OpenCode Go (403)'
-          : failure.message
-      noteAuthFailure(book, accountId, { now: at, cooldownMs: config.authCooldownMs, message })
+      noteAuthFailure(book, accountId, { now: at, cooldownMs: config.authCooldownMs, message: failure.message })
+      book.entries[accountId].lastErrorCode = failure.authKind ?? 'auth'
     } else if (failure.kind === FAILURE.QUOTA) {
       noteExhausted(book, accountId, {
         now: at,
@@ -374,8 +370,10 @@ export function createRouter({
         fallbackMs: config.rateLimitCooldownMs,
         message: failure.message,
       })
+      book.entries[accountId].lastErrorCode = 'quota'
     } else if (failure.kind === FAILURE.RATE_LIMIT) {
       noteRateLimit(book, accountId, { now: at, retryAfterMs: failure.retryAfterMs ?? config.rateLimitCooldownMs })
+      book.entries[accountId].lastErrorCode = 'rate-limit'
     } else if (failure.kind === FAILURE.SERVER || failure.kind === FAILURE.UNKNOWN) {
       quarantineModel(book, accountId, model, { now: at, ms: config.modelQuarantineMs })
     }
@@ -1118,6 +1116,7 @@ export function createRouter({
         ...describeAccount(book, account.id, quota, now()),
         history: (usageHistory[account.id] ?? []).slice(-60),
         projection: projectAll(usageHistory[account.id] ?? [], { now: now() }),
+        alert: alertFor(quota[account.id]?.usage ?? null, projectAll(usageHistory[account.id] ?? [], { now: now() })),
       }))
       return buildStatus({
         config,

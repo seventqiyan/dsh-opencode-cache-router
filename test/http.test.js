@@ -84,3 +84,39 @@ test('a rejecting async payload builder answers 500 instead of crashing', async 
   assert.equal(warnings.length, 1)
 })
 
+
+function fakePostRequest(headers, body = {}) {
+  return {
+    method: 'POST',
+    headers,
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from(JSON.stringify(body))
+    },
+  }
+}
+
+test('a cross-origin POST is rejected before any action runs', async () => {
+  let ran = 0
+  const handler = createStatusHandler({
+    getPayload: () => ({ ok: true }),
+    actions: async () => { ran += 1; return { ran } },
+  })
+  const res = fakeResponse()
+  await handler(fakePostRequest({ origin: 'https://evil.example', host: '127.0.0.1:5173' }), res)
+  assert.equal(res.status, 403)
+  assert.equal(ran, 0)
+  assert.equal(JSON.parse(res.body).error, 'cross-origin-rejected')
+})
+
+test('a same-origin POST and a local POST without Origin both run', async () => {
+  const handler = createStatusHandler({
+    getPayload: () => ({ ok: true }),
+    actions: async () => ({ done: true }),
+  })
+  const same = fakeResponse()
+  await handler(fakePostRequest({ origin: 'http://127.0.0.1:5173', host: '127.0.0.1:5173' }), same)
+  assert.equal(same.status, 200)
+  const local = fakeResponse()
+  await handler(fakePostRequest({}), local)
+  assert.equal(local.status, 200)
+})
