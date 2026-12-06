@@ -212,6 +212,7 @@ window.__ModuleLoader__.load({
         officialTrendTitle: 'Official usage trend', perDayLabel: 'per day', monthToDate: 'this month', monthProjected: 'projected month end', daysLeft: 'days left',
         alertCrit: 'Quota critical', alertWarn: 'Quota high', alertSoon: 'likely to hit the limit soon',
         fallbackOrder: 'Fallback order', moveUp: 'Move up', moveDown: 'Move down',
+        keyReadyShort: 'Key stored', keyMissingShort: 'No key', keyUnknown: 'Checking…',
         updateAvailable: 'New version', updateView: 'View release', updateCopy: 'Copy install command', updateCopied: 'Copied', updateLater: 'Later',
         errInvalidKey: 'API key is invalid or revoked', errNotSubscribed: 'This account has no OpenCode Go subscription',
         errAuth: 'Authentication failed', errQuota: 'Quota exhausted', errRateLimit: 'Rate limited',
@@ -293,6 +294,7 @@ window.__ModuleLoader__.load({
         officialTrendTitle: '官方用量趋势', perDayLabel: '日均', monthToDate: '本月已花', monthProjected: '预计月末', daysLeft: '剩余',
         alertCrit: '额度告警', alertWarn: '额度偏高', alertSoon: '预计很快触顶',
         fallbackOrder: '回退顺序', moveUp: '上移', moveDown: '下移',
+        keyReadyShort: '已配置密钥', keyMissingShort: '未配置密钥', keyUnknown: '检测中…',
         updateAvailable: '有新版本', updateView: '查看更新', updateCopy: '复制安装命令', updateCopied: '已复制', updateLater: '以后再说',
         errInvalidKey: '密钥无效或已被撤销', errNotSubscribed: '该账号未订阅 OpenCode Go',
         errAuth: '认证失败', errQuota: '额度耗尽', errRateLimit: '触发限流',
@@ -1017,7 +1019,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function renderPanel() {
+      function renderPanel(props) {
         const status = useStatus()
         const data = status.data
         const [draft, setDraft] = React.useState(null)
@@ -1025,7 +1027,7 @@ window.__ModuleLoader__.load({
         const [saved, setSaved] = React.useState(null)
         const [modelSearch, setModelSearch] = React.useState('')
         const [modelApply, setModelApply] = React.useState({ status: 'idle', note: '' })
-        const [tab, setTab] = React.useState('overview')
+        const [tab, setTab] = React.useState(typeof props?.initialTab === 'string' ? props.initialTab : 'accounts')
         const [trendWindow, setTrendWindow] = React.useState('monthly')
         const [updateDismissed, setUpdateDismissed] = React.useState(false)
         const [updateCopied, setUpdateCopied] = React.useState(false)
@@ -1235,9 +1237,20 @@ window.__ModuleLoader__.load({
         }
 
         // accounts
+        const quotaBox = (key, label, window, kind) => h('div', {
+          key,
+          style: {
+            display: 'flex', flexDirection: 'column', gap: '4px',
+            background: T.base, border: `1px solid ${T.border}`, borderRadius: '8px', padding: '8px 10px',
+          },
+        }, QuotaBar({ key: 'bar', label, pct: window?.pct, kind, resetsAt: window?.resetsAt }))
         const accountCards = accounts.map((account) => h('div', {
           key: account.id,
-          style: { ...S.account, opacity: account.enabled === false ? 0.55 : 1 },
+          style: {
+            ...S.account,
+            opacity: account.enabled === false ? 0.55 : 1,
+            borderColor: account.id === active ? T.brand : T.border,
+          },
         }, [
           h('div', { key: 'top', style: S.accountTop }, [
             h('div', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
@@ -1276,10 +1289,10 @@ window.__ModuleLoader__.load({
             ? h('div', { key: 'err', style: { fontSize: '11.5px', color: account.errorCode ? T.warn : T.muted } },
               errorText(t, account.errorCode) || String(account.lastError ?? ''))
             : null,
-          h('div', { key: 'q', style: S.quotas }, [
-            QuotaBar({ key: 'r', label: t('rolling'), pct: account.usage?.rolling?.pct, kind: 'rolling', resetsAt: account.usage?.rolling?.resetsAt }),
-            QuotaBar({ key: 'w', label: t('weekly'), pct: account.usage?.weekly?.pct, kind: 'weekly', resetsAt: account.usage?.weekly?.resetsAt }),
-            QuotaBar({ key: 'm', label: t('monthly'), pct: account.usage?.monthly?.pct, kind: 'monthly', resetsAt: account.usage?.monthly?.resetsAt }),
+          h('div', { key: 'q', style: { ...S.quotas, gap: '10px' } }, [
+            quotaBox('r', t('rolling'), account.usage?.rolling, 'rolling'),
+            quotaBox('w', t('weekly'), account.usage?.weekly, 'weekly'),
+            quotaBox('m', t('monthly'), account.usage?.monthly, 'monthly'),
           ]),
         ]))
 
@@ -1331,7 +1344,7 @@ window.__ModuleLoader__.load({
         }
 
         blocks.push(h('div', { key: 'tabs', style: S.tabs }, [
-          [['overview', t('tabOverview')], ['accounts', t('tabAccounts')], ['quota', t('tabQuota')], ['models', t('tabModels')], ['advanced', t('tabConfig')]]
+          [['accounts', t('tabAccounts')], ['overview', t('tabOverview')], ['quota', t('tabQuota')], ['models', t('tabModels')], ['advanced', t('tabConfig')]]
             .map(([id, label]) => h('button', {
               key: id,
               type: 'button',
@@ -1655,68 +1668,65 @@ window.__ModuleLoader__.load({
 
         // configuration
         const keyConfiguredOf = (id) => accounts.find((entry) => entry.id === id)?.keyConfigured ?? null
-        const accountEditor = form.accounts.map((account, index) => h('div', {
-          key: account.id,
-          style: { ...S.account, gap: '8px' },
-        }, [
-          h('div', { key: 'enabled', style: { display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' } }, [
-            h('span', { key: 'l', style: { fontSize: '12px', color: T.muted } }, t('enabledLabel')),
-            h(Switch, { key: 'sw', checked: account.enabled !== false, onChange: (value) => updateAccount(index, { enabled: value }) }),
-          ]),
-          h('div', { key: 'grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr)', gap: '10px 14px' } }, [
-            Field({ key: 'label', label: t('account') }, TextInput({
-              value: account.label,
-              onChange: (value) => updateAccount(index, { label: value }),
-            })),
-            Field({
-              key: 'secret',
-              label: t('apiKeyLabel'),
-              hint: keyConfiguredOf(account.id) === true
-                ? t('keyReady')
-                : keyConfiguredOf(account.id) === false ? t('keyMissing') : undefined,
-            }, TextInput({
-              value: keyInputs[account.id] ?? '',
-              type: 'password',
-              placeholder: keyConfiguredOf(account.id) === true ? t('keyStored') : 'sk-…',
-              onChange: (value) => setKeyInputs({ ...keyInputs, [account.id]: value }),
-            })),
-          ]),
-          h('div', { key: 'act', style: S.row }, [
-            Btn({
-              key: 'save-key',
-              label: t('saveKey'),
-              variant: 'primary',
-              disabled: (keyInputs[account.id] ?? '') === '',
-              onClick: () => void statusStore.act({
-                action: 'set-key',
-                accountId: account.id,
-                key: keyInputs[account.id],
-              }).then(() => setKeyInputs({ ...keyInputs, [account.id]: '' })),
-            }),
-            Btn({
-              key: 'up',
-              label: '↑',
-              variant: 'ghost',
-              disabled: index === 0,
-              onClick: () => moveAccount(index, -1),
-            }),
-            Btn({
-              key: 'down',
-              label: '↓',
-              variant: 'ghost',
-              disabled: index === form.accounts.length - 1,
-              onClick: () => moveAccount(index, 1),
-            }),
-            Btn({
-              key: 'rm',
-              label: t('remove'),
-              variant: 'ghost',
-              onClick: () => {
-                void statusStore.act({ action: 'remove-account', accountId: account.id }).then(() => setDraft(null))
-              },
-            }),
-          ]),
-        ]))
+        const accountEditor = form.accounts.map((account, index) => {
+          const configured = keyConfiguredOf(account.id)
+          return h('div', { key: account.id, style: { ...S.account, gap: '10px' } }, [
+            h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
+              h('span', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
+              h('span', { key: 'names', style: { display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0, flex: '1 1 auto' } }, [
+                h('span', { key: 'n', style: S.accountName }, account.label || account.id),
+                h('span', { key: 'k', style: { ...S.hint, display: 'flex', alignItems: 'center', gap: '5px' } }, [
+                  h('i', { key: 'd', style: { ...S.dot, width: '6px', height: '6px', background: configured === false ? T.warn : T.ok } }),
+                  configured === true ? t('keyReadyShort') : configured === false ? t('keyMissingShort') : t('keyUnknown'),
+                ]),
+              ]),
+              h('span', { key: 'en', style: { display: 'flex', alignItems: 'center', gap: '6px' } }, [
+                h('span', { key: 'l', style: { fontSize: '11px', color: T.muted } }, t('enabledLabel')),
+                Switch({ key: 'sw', checked: account.enabled !== false, onChange: (value) => updateAccount(index, { enabled: value }) }),
+              ]),
+            ]),
+            h('div', { key: 'grid', style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.4fr)', gap: '10px 14px' } }, [
+              Field({ key: 'label', label: t('account') }, TextInput({
+                value: account.label,
+                onChange: (value) => updateAccount(index, { label: value }),
+              })),
+              Field({
+                key: 'secret',
+                label: t('apiKeyLabel'),
+                hint: configured === true ? t('keyReady') : configured === false ? t('keyMissing') : undefined,
+              }, TextInput({
+                value: keyInputs[account.id] ?? '',
+                type: 'password',
+                placeholder: configured === true ? t('keyStored') : 'sk-…',
+                onChange: (value) => setKeyInputs({ ...keyInputs, [account.id]: value }),
+              })),
+            ]),
+            h('div', { key: 'act', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
+              Btn({
+                key: 'save-key',
+                label: t('saveKey'),
+                variant: 'primary',
+                disabled: (keyInputs[account.id] ?? '') === '',
+                onClick: () => void statusStore.act({
+                  action: 'set-key',
+                  accountId: account.id,
+                  key: keyInputs[account.id],
+                }).then(() => setKeyInputs({ ...keyInputs, [account.id]: '' })),
+              }),
+              h('span', { key: 'sp', style: { flex: '1 1 auto' } }),
+              Btn({ key: 'up', label: '↑', variant: 'ghost', disabled: index === 0, onClick: () => moveAccount(index, -1) }),
+              Btn({ key: 'down', label: '↓', variant: 'ghost', disabled: index === form.accounts.length - 1, onClick: () => moveAccount(index, 1) }),
+              Btn({
+                key: 'rm',
+                label: t('remove'),
+                variant: 'ghost',
+                onClick: () => {
+                  void statusStore.act({ action: 'remove-account', accountId: account.id }).then(() => setDraft(null))
+                },
+              }),
+            ]),
+          ])
+        })
 
         const modelSection = (function modelVisibility() {
             const allModels = data.catalog?.models ?? []
@@ -1858,14 +1868,11 @@ window.__ModuleLoader__.load({
             ])
           })()
 
-        const accountSettingsSection = h('div', { key: 'accounts' }, [
-            h('div', { key: 't', style: { ...S.cardTitle, marginBottom: '4px' } }, t('groupAccounts')),
-            h('div', { key: 'h', style: { ...S.hint, marginBottom: '8px' } }, t('keyHint')),
-            h('div', { key: 'order', style: { ...S.hint, marginBottom: '10px' } },
-              t('fallbackOrder') + '：' + form.accounts.map((account) => account.label || account.id).join(' → ')),
-            ...accountEditor,
-            h('div', { key: 'add', style: { marginTop: '8px' } }, Btn({ label: `+ ${t('addAccount')}`, onClick: addAccount })),
-          ])
+        const accountSettingsSection = h('div', { key: 'accounts', style: { display: 'flex', flexDirection: 'column', gap: '12px' } }, [
+          h('div', { key: 'order', style: { ...S.hint } },
+            t('fallbackOrder') + '：' + form.accounts.map((account) => account.label || account.id).join(' → ')),
+          ...accountEditor,
+        ])
 
         const configBody = [
           h('div', {
@@ -2082,8 +2089,9 @@ window.__ModuleLoader__.load({
         const catalog = data.catalog
         byTab.accounts.push(Card({
           key: 'accountSettings',
-          title: `${t('groupAccounts')}`,
+          title: '🔑 ' + t('groupAccounts'),
           sub: t('keyHint'),
+          actions: [Btn({ key: 'add', label: '+ ' + t('addAccount'), onClick: addAccount })],
           children: [accountSettingsSection],
         }))
 
