@@ -1237,6 +1237,13 @@ window.__ModuleLoader__.load({
         }
 
         // accounts
+        const highlightOf = (isActive) => isActive
+          ? {
+            background: 'color-mix(in srgb, ' + T.brand + ' 7%, transparent)',
+            borderLeft: '3px solid ' + T.brand,
+            paddingLeft: '11px',
+          }
+          : {}
         const quotaBox = (key, label, window, kind) => h('div', {
           key,
           style: {
@@ -1250,7 +1257,7 @@ window.__ModuleLoader__.load({
           style: {
             ...S.account,
             opacity: account.enabled === false ? 0.55 : 1,
-            background: account.id === active ? T.layer2 : 'transparent',
+            ...highlightOf(account.id === active),
           },
         }, [
           h('div', { key: 'top', style: S.accountTop }, [
@@ -1671,7 +1678,10 @@ window.__ModuleLoader__.load({
         const keyConfiguredOf = (id) => accounts.find((entry) => entry.id === id)?.keyConfigured ?? null
         const accountEditor = form.accounts.map((account, index) => {
           const configured = keyConfiguredOf(account.id)
-          return h('div', { key: account.id, style: { ...S.account, gap: '10px' } }, [
+          return h('div', {
+            key: account.id,
+            style: { ...S.account, gap: '10px', ...highlightOf(account.id === active) },
+          }, [
             h('div', { key: 'head', style: { display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' } }, [
               h('span', { key: 'av', style: S.avatar }, String(account.label ?? '?').slice(0, 1).toUpperCase()),
               h('span', { key: 'names', style: { display: 'flex', flexDirection: 'column', gap: '1px', minWidth: 0, flex: '1 1 auto' } }, [
