@@ -76,10 +76,10 @@ reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
-或用仓库根目录打出的 `dsh-opencode-cache-router-0.6.1.tgz` 离线安装：
+或用仓库根目录打出的 `dsh-opencode-cache-router-0.6.2.tgz` 离线安装：
 
 ```sh
-dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.1.tgz
+dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.2.tgz
 ```
 
 也可以在 DSH 里 **插件 → 添加插件** 填入上述路径，启用后刷新页面。

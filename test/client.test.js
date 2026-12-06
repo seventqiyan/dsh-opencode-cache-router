@@ -317,3 +317,24 @@ test('an available update renders the notice with a release link', async () => {
   assert.ok(text.includes('0.6.0'))
   assert.ok(text.includes('View release'))
 })
+
+test('the active account is rendered first among the account cards', async () => {
+  const now = Date.now()
+  const base = {
+    plan: 'go', state: 'ready', enabled: true, keyConfigured: true, checkedAt: now,
+    usage: { rolling: { pct: 10, resetsAt: new Date(now + 3_600_000).toISOString() } },
+    history: [], projection: {}, alert: null,
+  }
+  const registration = await loadPanel({
+    payload: {
+      ...baseStatus,
+      activeAccount: 'main',
+      accounts: [
+        { ...base, id: 'backup', label: 'Backup', usedPct: 50 },
+        { ...base, id: 'main', label: 'Main', usedPct: 10 },
+      ],
+    },
+  })
+  const text = textOf(await renderSettled(registration))
+  assert.ok(text.indexOf('Main') < text.indexOf('Backup'), 'the active account should come first')
+})

@@ -1244,12 +1244,13 @@ window.__ModuleLoader__.load({
             background: T.base, border: `1px solid ${T.border}`, borderRadius: '8px', padding: '8px 10px',
           },
         }, QuotaBar({ key: 'bar', label, pct: window?.pct, kind, resetsAt: window?.resetsAt }))
-        const accountCards = accounts.map((account) => h('div', {
+        const orderedAccounts = [...accounts].sort((a, b) => (a.id === active ? 0 : 1) - (b.id === active ? 0 : 1))
+        const accountCards = orderedAccounts.map((account) => h('div', {
           key: account.id,
           style: {
             ...S.account,
             opacity: account.enabled === false ? 0.55 : 1,
-            borderColor: account.id === active ? T.brand : T.border,
+            background: account.id === active ? T.layer2 : 'transparent',
           },
         }, [
           h('div', { key: 'top', style: S.accountTop }, [
