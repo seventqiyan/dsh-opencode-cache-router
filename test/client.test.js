@@ -223,3 +223,49 @@ test('a failed poll keeps the last snapshot and says so', async () => {
   assert.ok(text.includes('Connection lost'))
   assert.ok(text.includes('socket closed'))
 })
+
+test('the quota trend renders for an account with history', async () => {
+  const now = Date.now()
+  const iso = (offset) => new Date(now + offset).toISOString()
+  const registration = await loadPanel({
+    payload: {
+      ...baseStatus,
+      accounts: [{
+        id: 'main',
+        label: 'Main',
+        plan: 'go',
+        state: 'ready',
+        enabled: true,
+        keyConfigured: true,
+        usedPct: 95,
+        checkedAt: now,
+        usage: {
+          rolling: { pct: 10, resetsAt: iso(2 * 3_600_000) },
+          weekly: { pct: 40, resetsAt: iso(2 * 86_400_000) },
+          monthly: { pct: 95, resetsAt: iso(7 * 86_400_000) },
+        },
+        history: [
+          { at: now - 2 * 3_600_000, rolling: 5, weekly: 30, monthly: 90 },
+          { at: now - 3_600_000, rolling: 8, weekly: 35, monthly: 93 },
+          { at: now, rolling: 10, weekly: 40, monthly: 95 },
+        ],
+        projection: { monthly: { pct: 95, ratePerHour: 1.2, etaMs: 4 * 3_600_000, spanMs: 7_200_000, samples: 3 } },
+      }],
+      report: {
+        ...baseStatus.report,
+        data: {
+          ...baseStatus.report.data,
+          byDay: [
+            { day: '2026-12-05', requests: 10, costUsd: 1.2 },
+            { day: '2026-12-06', requests: 20, costUsd: 2.4 },
+          ],
+        },
+      },
+    },
+  })
+  const text = textOf(await renderSettled(registration))
+  assert.ok(!text.includes('t is not defined'), 'the trend chart must not throw')
+  assert.ok(text.includes('Account usage trend'), 'text was: ' + text.slice(0, 400))
+  assert.ok(text.includes('95%'))
+  assert.ok(text.includes('Official usage trend'))
+})

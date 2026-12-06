@@ -829,7 +829,7 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function TrendChart({ accountLabel, windowLabel, history, windowKey, now, resetsAt, projection, currentPct }) {
+    function TrendChart({ accountLabel, windowLabel, history, windowKey, now, resetsAt, projection, currentPct, t }) {
       const points = (history ?? []).filter((point) => point && typeof point[windowKey] === 'number')
       if (points.length < 2) return h('div', { style: S.empty }, t('trendEmpty'))
       const last = points[points.length - 1]
@@ -1454,12 +1454,13 @@ window.__ModuleLoader__.load({
                 resetsAt: Date.parse(String(account.usage?.[trendWindow]?.resetsAt ?? '')),
                 projection: account.projection?.[trendWindow] ?? null,
                 currentPct: account.usage?.[trendWindow]?.pct,
+                t,
               }),
             ])),
           }))
 
           // official daily cost series + month-end projection (settled console data)
-          (function officialTrend() {
+          ;(function officialTrend() {
             const report = data.report
             const days = (report?.data?.byDay ?? []).slice().sort((a, b) => (a.day < b.day ? -1 : 1))
             if (days.length < 2) return
@@ -1522,6 +1523,7 @@ window.__ModuleLoader__.load({
             }))
           })()
 
+          const windows = [['rolling', t('rolling')], ['weekly', t('weekly')], ['monthly', t('monthly')]]
           const projectionRows = []
           for (const account of accounts) {
             for (const [key, label] of windows) {
