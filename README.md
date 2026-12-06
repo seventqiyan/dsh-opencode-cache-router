@@ -18,9 +18,9 @@
 
 而多账号切换天生和缓存冲突：换个号就等于换个路由 id，缓存清零，下一轮又是一次全量 prefill。
 
-这个插件就是为了同时拿到这两样：**在号池内部自由换号，但对上游表现为一条不中断的会话**。
+这个插件就是为了同时拿到这两样：**号池里可以换号，但同一个账号上的路由 id 会被原样复用**——切走再切回，缓存仍然有效；换到新账号的第一轮必然是冷的。
 
-实测（真实对话，非脚本）：命中率稳定在 **95% – 99.8%**，同一条会话零轮换。
+本机实测：约 2k 提示词的短会话命中率稳定在 **47.9%**（网关按 1024 Token 块缓存）；长上下文、以增量输入为主时会明显更高。热状态下同一条会话零轮换。
 
 ---
 
@@ -59,12 +59,12 @@
 同时它会自己声明这三项，缺一不可：
 
 ```yaml
-api: openai-completions      # pi-ai 1.3.0 不内置 opencode-go，必须自己声明协议
+api: openai-completions      # 显式声明协议，兼容未内置该 provider 的 pi-ai 版本
 baseURL: https://opencode.ai/inference/go/v1
 reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位名
 ```
 
-> **注意**：pi-ai 1.3.0 **并不内置** `opencode-go` 这个 provider，所以插件自带的 `cordis.patch.yml` 必须写全上面几项。少了任何一项，写可见性时会被 schema 依次报 `needs an api` / `needs a baseURL`。网关的推理档位里有 `none`，而 DSH 只认 `off|minimal|low|medium|high|xhigh|max`——插件会把 `none` 映射成 `off` 并保留线值，不认识的档位直接丢弃，否则整次写入会被打回。
+> **说明**：DSH 0.2.2 使用的 pi-ai 已内置 `opencode-go` 的端点与模型目录；`cordis.patch.yml` 里显式声明 `api` / `baseURL` 是为了兼容未内置该 provider 的 pi-ai 版本，显式声明优先、不会冲突。写推理档位时键必须是 DSH 认识的 `off|minimal|low|medium|high|xhigh|max`，网关的 `none` 会被映射成 `off`，不认识的档位直接丢弃，否则整次写入会被打回。
 
 ---
 
@@ -76,7 +76,7 @@ reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
-或从 [Releases](https://github.com/seventqiyan/dsh-opencode-cache-router/releases) 下载 `dsh-opencode-cache-router-0.2.0.tgz` 离线安装：
+或用仓库根目录打出的 `dsh-opencode-cache-router-0.2.0.tgz` 离线安装：
 
 ```sh
 dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.2.0.tgz
@@ -152,7 +152,7 @@ dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.2.0
 
 ## 已知限制
 
-- 繁体中文与日文文案部分回退英文；
+- 界面文案目前只有中/英两种；
 - 并发会话无法各自绑定一个账号（需要自建 adapter，成本高于收益，未做）；
 - 官方 CSV 只覆盖已结算数据，当天有延迟；
 - Free 通道不做——上游按账号/IP 判免费额度，插件层面无法端到端验证。
@@ -164,7 +164,7 @@ dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.2.0
 无运行时依赖，只 import Node 内置模块和 DSH 自身提供的库。
 
 ```sh
-node --test                                        # 88 个单元测试
+node --test                                        # 94 个单元测试
 npm run check                                      # node --check 全部入口
 node scripts/live-check.mjs --mock                 # 离线端到端（内置假网关）
 node scripts/live-check.mjs --key-file <path>      # 真实网关四轮缓存验收
@@ -208,6 +208,9 @@ client.js             浏览器端设置分区与额度卡
 - [详细设计与限制](docs/DETAIL.md)
 - [需求与验收标准](docs/REQUIREMENTS.md)
 - [与参考插件的对比](docs/COMPARISON.md)
+- [功能汇总去重](docs/FEATURE-MATRIX.md)
+- [生态全面对比](docs/ECOSYSTEM-REVIEW.md)
+- [代码审计报告](docs/CODE-AUDIT.md)
 
 ---
 

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 
 import { createRouter, HEADER } from '../index.js'
-import { createBook, blockedReason, noteAuthFailure, noteExhausted, noteRateLimit, noteUsed, pruneBook, quarantineModel, selectAccount } from '../lib/accounts.js'
+import { clearExhausted, createBook, blockedReason, noteAuthFailure, noteExhausted, noteRateLimit, noteUsed, pruneBook, quarantineModel, selectAccount } from '../lib/accounts.js'
 import { fetchCatalog, normalizeModel, reasoningEffortsOf, toProviderModels, usableModels } from '../lib/catalog.js'
 import { estimateCost, priceOf, summarizeUsage } from '../lib/cost.js'
 import { normalizeConfig } from '../lib/config.js'
@@ -361,4 +361,136 @@ test('the tail of the quota is still usable when every account is above the soft
 test('softLimitPct is 100 by default so quota is spent before switching', () => {
   assert.equal(normalizeConfig({}).softLimitPct, 100)
   assert.equal(normalizeConfig({ softLimitPct: 95 }).softLimitPct, 95)
+})
+
+
+test('removing an account drops it from config and clears the pin', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cache-router-remove-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const store = createState({ path: join(dir, 'state.json'), maxSessions: 10 })
+  const router = createRouter({
+    config: normalizeConfig({ accounts: ACCOUNTS, decisionDedupeMs: 0 }),
+    store,
+    credentials: { async resolve() { return { value: 'k', source: 'test' } }, async set() {} },
+    usageFetcher: async () => ({ error: 'offline', at: NOW }),
+    llmStream: () => (async function* () {})(),
+    now: () => NOW,
+  })
+  await router.switchAccount('backup')
+  assert.equal(router.getActiveId(), 'backup')
+  const result = await router.removeAccount('backup')
+  assert.deepEqual(result.remaining, ['main'])
+  assert.equal(router.getActiveId(), null)
+  assert.deepEqual(router.status().config.accounts.map((account) => account.id), ['main'])
+  await store.dispose()
+})
+
+
+test('a spent account comes back once the usage window recovers', () => {
+  const book = createBook(ACCOUNTS)
+  noteExhausted(book, 'main', { now: NOW, until: NOW + 3_600_000, message: 'quota window is at 100%' })
+  assert.equal(blockedReason(book, 'main', 'm', NOW + 1000)?.kind, 'exhausted')
+  assert.equal(clearExhausted(book, 'main', { now: NOW + 5000 }), true)
+  assert.equal(blockedReason(book, 'main', 'm', NOW + 5000), null)
+  assert.equal(book.entries.main.revivedAt, NOW + 5000)
+  // idempotent: nothing left to revive
+  assert.equal(clearExhausted(book, 'main', { now: NOW + 9000 }), false)
+})
+
+test('401 and 403 are told apart, with Retry-After honoured', () => {
+  const invalid = classifyFailure({ status: 401, message: 'invalid api key' })
+  assert.equal(invalid.kind, FAILURE.AUTH)
+  assert.equal(invalid.authKind, 'invalid-key')
+  const notSubscribed = classifyFailure({ status: 403, message: 'no active OpenCode Go subscription' })
+  assert.equal(notSubscribed.authKind, 'not-subscribed')
+  const forbidden = classifyFailure({ status: 403, message: 'forbidden' })
+  assert.equal(forbidden.authKind, 'forbidden')
+  const seconds = classifyFailure({ status: 429, message: 'rate limited', providerRetryAfterMs: 15_000 })
+  assert.equal(seconds.retryAfterMs, 15_000)
+  const header = classifyFailure({ status: 429, message: 'too many requests', headers: { 'retry-after': '7' } })
+  assert.equal(header.retryAfterMs, 7000)
+  const date = new Date(Date.now() + 20_000).toUTCString()
+  const fromDate = classifyFailure({ status: 429, message: 'throttled', headers: { 'retry-after': date } })
+  assert.ok(fromDate.retryAfterMs >= 15_000 && fromDate.retryAfterMs <= 25_000)
+})
+
+test('a fully spent pool fails before the request leaves the machine', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cache-router-preflight-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const store = createState({ path: join(dir, 'state.json'), maxSessions: 10 })
+  let dispatched = 0
+  const router = createRouter({
+    config: normalizeConfig({ accounts: ACCOUNTS, exhaustedPct: 100, decisionDedupeMs: 0 }),
+    store,
+    credentials: { async resolve() { return { value: 'k', source: 'test' } }, async set() {} },
+    usageFetcher: async () => ({ usage: parseUsage({ usage: { monthly: { percent: 100 } } }) }),
+    llmStream: () => (async function* () {})(),
+    now: () => NOW,
+  })
+  await router.refreshUsage()
+  let thrown = null
+  try {
+    for await (const _chunk of router.handleStream({ provider: 'opencode-go', model: 'm', sessionId: 's1' }, async function* () {
+      dispatched += 1
+      yield { type: 'text-delta', text: 'hi' }
+    })) void _chunk
+  } catch (error) { thrown = error }
+  assert.ok(thrown, 'expected a quota error')
+  assert.equal(thrown.code, 'QUOTA')
+  assert.equal(dispatched, 0)
+  await store.dispose()
+})
+
+
+test('every recorded sample carries its own cost', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cache-router-cost-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const store = createState({ path: join(dir, 'state.json'), maxSessions: 10 })
+  const router = createRouter({
+    config: normalizeConfig({ accounts: ACCOUNTS, decisionDedupeMs: 0 }),
+    store,
+    credentials: { async resolve() { return { value: 'k', source: 'test' } }, async set() {} },
+    usageFetcher: async () => ({ error: 'offline', at: NOW }),
+    llmStream: () => (async function* () {})(),
+    now: () => NOW,
+  })
+  for await (const chunk of router.handleStream({ provider: 'opencode-go', model: 'm1', sessionId: 's-cost' }, async function* () {
+    yield { type: 'text-delta', text: 'hi' }
+    yield { type: 'usage', usage: { inputTokens: 100, cacheReadTokens: 900, outputTokens: 50 } }
+  })) void chunk
+  const session = router.status().sessions.find((entry) => entry.samples?.length > 0)
+  assert.ok(session, 'expected a recorded sample')
+  assert.equal(typeof session.samples.at(-1).costUsd, 'number')
+  await store.dispose()
+})
+
+
+test('disabling the active account moves traffic away on the next request', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cache-router-disable-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const store = createState({ path: join(dir, 'state.json'), maxSessions: 10 })
+  const router = createRouter({
+    config: normalizeConfig({ accounts: ACCOUNTS, decisionDedupeMs: 0 }),
+    store,
+    credentials: { async resolve() { return { value: 'k', source: 'test' } }, async set() {} },
+    usageFetcher: async () => ({ error: 'offline', at: NOW }),
+    llmStream: () => (async function* () {})(),
+    now: () => NOW,
+  })
+  const run = async (session) => {
+    for await (const chunk of router.handleStream({ provider: 'opencode-go', model: 'm', sessionId: session }, async function* () {
+      yield { type: 'usage', usage: { inputTokens: 1, outputTokens: 1 } }
+    })) void chunk
+  }
+  await run('s-disable-1')
+  assert.equal(router.getActiveId(), 'main')
+  await router.applyConfig({
+    accounts: [
+      { id: 'main', label: 'main', keyRef: 'K1', plan: 'go', enabled: false },
+      { id: 'backup', label: 'backup', keyRef: 'K2', plan: 'go', enabled: true },
+    ],
+  })
+  await run('s-disable-2')
+  assert.equal(router.getActiveId(), 'backup')
+  await store.dispose()
 })

@@ -18,12 +18,12 @@ import { readFileSync, renameSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-import { describeAccount, noteAuthFailure, noteExhausted, noteRateLimit, noteUsed, pruneBook, quarantineModel, selectAccount, createBook } from './lib/accounts.js'
+import { clearExhausted, describeAccount, noteAuthFailure, noteExhausted, noteRateLimit, noteUsed, pruneBook, quarantineModel, selectAccount, createBook } from './lib/accounts.js'
 import { createAccountState } from './lib/account-state.js'
 import { fetchCatalog, toProviderModels } from './lib/catalog.js'
 import { normalizeConfig } from './lib/config.js'
 import { detectConflicts } from './lib/conflicts.js'
-import { summarizeUsage } from './lib/cost.js'
+import { estimateCost, priceOf, summarizeUsage } from './lib/cost.js'
 import { ACTIONS, classifyHeader, decide, lastHitPct } from './lib/decision.js'
 import { classifyFailure, FAILURE } from './lib/failover.js'
 import { createStatusHandler } from './lib/http.js'
@@ -109,6 +109,7 @@ export function createRouter({
   usageFetcher = fetchUsage,
   resolveProfilePatch = null,
   describeSettings = null,
+  getRoutes = null,
   warn = () => {},
 }) {
   let config = initialConfig
@@ -127,6 +128,17 @@ export function createRouter({
   let conflictCheckedAt = null
   let errorMessage = null
   let diagnostics = { duplicateRows: 0, profilePatch: null }
+  let routesCache = { at: 0, value: null }
+
+  /** Cached view of the providers/models DSH currently offers (30 s TTL). */
+  function routesSnapshot() {
+    if (typeof getRoutes !== 'function') return { providers: [], models: [] }
+    if (now() - routesCache.at < 30_000) return routesCache.value
+    let value = { providers: [], models: [] }
+    try { value = getRoutes() ?? value } catch { /* keep the empty view */ }
+    routesCache = { at: now(), value }
+    return value
+  }
   let activeId = accountState?.state?.activeId ?? (config.activeAccount !== 'auto' ? config.activeAccount : null)
   let mirroredKey = null
   let mirroredRef = null
@@ -170,7 +182,11 @@ export function createRouter({
     const key = await keyOf(accountId)
     if (key === null) return false
     if (key === mirroredKey && mirroredRef === ref) {
+      // Same key already written: no need to touch the store, but the active
+      // account still moves (two accounts can legitimately share a key).
       mirroredAccount = accountId
+      activeId = accountId
+      if (accountState?.state) accountState.state.activeId = accountId
       return true
     }
     try {
@@ -206,6 +222,10 @@ export function createRouter({
             fallbackMs: config.usageRefreshMs,
             message: 'quota window is at 100%',
           })
+        } else if (result.usage) {
+          // The window moved back under the limit (typically after a reset):
+          // put the account back into the pool without waiting for the gate.
+          clearExhausted(book, accountId, { now: now() })
         }
       }
       pruneBook(book, now())
@@ -219,32 +239,57 @@ export function createRouter({
     }
   }
 
-  /** Measured speed per account, from the newest samples of its sessions. */
+  /**
+   * Token-weighted decode speed: total output tokens over total decode time,
+   * reconstructed from the per-sample rates. Small replies are excluded because
+   * the gateway can deliver them in one batch and their rate says nothing about
+   * real decode speed; weighting keeps one outlier from moving the number.
+   */
+  function weightedTps(samples) {
+    let tokens = 0
+    let seconds = 0
+    for (const sample of samples) {
+      const out = sample.outputTokens ?? 0
+      const rate = sample.throughputTps
+      if (out <= 0 || typeof rate !== 'number' || rate <= 0) continue
+      tokens += out
+      seconds += out / rate
+    }
+    return tokens > 0 && seconds > 0 ? Math.round((tokens / seconds) * 10) / 10 : null
+  }
+
+  function medianOf(values) {
+    if (values.length === 0) return null
+    const sorted = [...values].sort((a, b) => a - b)
+    const mid = Math.floor(sorted.length / 2)
+    return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+  }
+
   function accountSpeeds() {
     const speeds = {}
     for (const [key, record] of Object.entries(store.view().sessions)) {
       const index = key.indexOf('::')
       if (index < 0) continue
       const accountId = key.slice(0, index)
-      const samples = (record.samples ?? []).slice(-5)
-      if (samples.length === 0) continue
-      const tps = samples.map((sample) => sample.throughputTps).filter((value) => typeof value === 'number')
-      const ttft = samples.map((sample) => sample.ttftMs).filter((value) => typeof value === 'number')
-      const entry = speeds[accountId] ?? { tpsSum: 0, tpsCount: 0, ttftSum: 0, ttftCount: 0 }
-      for (const value of tps) {
-        entry.tpsSum += value
-        entry.tpsCount += 1
-      }
-      for (const value of ttft) {
-        entry.ttftSum += value
-        entry.ttftCount += 1
-      }
+      const recent = (record.samples ?? []).slice(-10)
+      if (recent.length === 0) continue
+      const reliable = recent.filter((sample) => (sample.outputTokens ?? 0) >= 8)
+      const ttft = recent.map((sample) => sample.ttftMs).filter((value) => typeof value === 'number')
+      const entry = speeds[accountId] ?? { tps: [], ttft: [] }
+      const rate = weightedTps(reliable)
+      if (rate !== null) entry.tps.push(rate)
+      entry.ttft.push(...ttft)
       speeds[accountId] = entry
     }
     return Object.fromEntries(Object.entries(speeds).map(([id, entry]) => [id, {
-      tps: entry.tpsCount > 0 ? entry.tpsSum / entry.tpsCount : null,
-      ttftMs: entry.ttftCount > 0 ? entry.ttftSum / entry.ttftCount : null,
+      tps: medianOf(entry.tps),
+      ttftMs: medianOf(entry.ttft),
     }]))
+  }
+
+  function isEnabled(accountId) {
+    const account = config.accounts.find((entry) => entry.id === accountId)
+    return account ? account.enabled !== false : false
   }
 
   function usable(accountId) {
@@ -262,14 +307,14 @@ export function createRouter({
     const pins = config.activeAccount !== 'auto' ? config.activeAccount : (accountState?.state?.activeId ?? null)
     const current = activeId ?? pins
     const currentPct = current ? maxUsedPct(quota[current]?.usage ?? null) : null
-    const currentUsable = current !== null && !exclude.has(current) && usable(current)
+    const currentUsable = current !== null && !exclude.has(current) && usable(current) && isEnabled(current)
     const currentSaturated = isExhausted(quota[current]?.usage ?? null, config.exhaustedPct)
       || (config.autoSwitch !== false && currentPct !== null && currentPct >= config.softLimitPct)
     const manualPin = accountState?.state?.activeId ?? null
     if (config.activeAccount === 'auto' && config.preferPrimary !== false && !force && manualPin === null) {
       const primaryId = config.primaryAccount
         || config.accounts.find((account) => account.enabled !== false)?.id
-      if (primaryId && primaryId !== current && !exclude.has(primaryId) && usable(primaryId)) {
+      if (primaryId && primaryId !== current && !exclude.has(primaryId) && usable(primaryId) && isEnabled(primaryId)) {
         const pct = maxUsedPct(quota[primaryId]?.usage ?? null)
         if (pct === null || pct < config.softLimitPct) {
           const ok = await mirror(primaryId)
@@ -306,7 +351,12 @@ export function createRouter({
     if (!accountId) return
     const at = now()
     if (failure.kind === FAILURE.AUTH) {
-      noteAuthFailure(book, accountId, { now: at, cooldownMs: config.authCooldownMs, message: failure.message })
+      const message = failure.authKind === 'invalid-key'
+        ? 'API key 无效或已被撤销 (401)'
+        : failure.authKind === 'not-subscribed'
+          ? '该账号未订阅 OpenCode Go (403)'
+          : failure.message
+      noteAuthFailure(book, accountId, { now: at, cooldownMs: config.authCooldownMs, message })
     } else if (failure.kind === FAILURE.QUOTA) {
       noteExhausted(book, accountId, {
         now: at,
@@ -458,6 +508,20 @@ export function createRouter({
 
       const choice = await pickActive()
       current = choice.accountId
+      // Routing-only setups (no account pool) keep working: the provider
+      // resolves its own credential and the pre-flight gate does not apply.
+      if (current === null && config.accounts.length > 0) {
+        // Every account is spent, gated or disabled: do not send a request the
+        // gateway will reject anyway.
+        if (config.fallback.onCapacity && config.fallback.provider) {
+          yield* dispatchFallback(options)
+          return
+        }
+        const error = new Error('所有账号的额度都已耗尽，请等待窗口重置或补充账号')
+        error.code = 'QUOTA'
+        error.status = 402
+        throw error
+      }
       const sessionKey = sessionKeyOf(current, sessionId)
       const existing = store.get(sessionKey)
       const fp = config.prefixTracking ? fingerprint(options) : null
@@ -573,8 +637,10 @@ export function createRouter({
       session.slowStreak = slow ? (session.slowStreak ?? 0) + 1 : 0
     }
     const samples = Array.isArray(session.samples) ? session.samples : []
+    const costUsd = estimateCost(priceOf(catalog.models, model), sample)
     samples.push({
       at,
+      costUsd,
       hitPct: sample.hitPct,
       ttftMs: sample.ttftMs,
       throughputTps: sample.throughputTps,
@@ -701,6 +767,7 @@ export function createRouter({
     for (const ns of ['llm-pi-ai', 'include:llm-pi-ai']) {
       try {
         await mutateSettings(ns, ops)
+        void refreshDrift()
         return { applied: true, count: clean.length }
       } catch (error) {
         errors.push(`${ns}: ${textOf(error)}`)
@@ -760,6 +827,74 @@ export function createRouter({
    * protocols) and rewriting it from the gateway listing would drop models we
    * cannot express (anthropic / google protocols).
    */
+  /**
+   * Compare the gateway catalog with the explicit provider list the picker
+   * actually serves, so a stale or hand-edited list shows up instead of
+   * silently hiding models.
+   */
+  async function refreshDrift() {
+    if (typeof describeSettings !== 'function') return
+    try {
+      const entries = await describeSettings()
+      const entry = (entries ?? []).find((item) => String(item.ns) === 'llm-pi-ai' || String(item.ns) === 'include:llm-pi-ai')
+      const providerModels = entry?.value?.providers?.[config.providerId]?.models
+      if (!Array.isArray(providerModels)) {
+        catalog.drift = { explicit: false, catalog: catalog.models.length, checkedAt: now() }
+        return
+      }
+      const providerIds = new Set(providerModels.map((model) => model?.id).filter(Boolean))
+      const catalogIds = new Set(catalog.models.map((model) => model.id))
+      // With a visibility filter the picker is *supposed* to hold a subset, so
+      // compare against that subset instead of the whole catalog.
+      const expected = config.modelFilter.length > 0
+        ? catalog.models.filter((model) => config.modelFilter.includes(model.id))
+        : catalog.models.filter((model) => openAiCompatible(model))
+      const expectedIds = new Set(expected.map((model) => model.id))
+      const missing = [...expectedIds].filter((id) => !providerIds.has(id))
+      const extra = [...providerIds].filter((id) => !catalogIds.has(id) || (config.modelFilter.length > 0 && !expectedIds.has(id)))
+      catalog.drift = {
+        explicit: true,
+        catalog: catalog.models.length,
+        provider: providerIds.size,
+        missing,
+        extra,
+        checkedAt: now(),
+      }
+    } catch (error) {
+      catalog.drift = { error: textOf(error) }
+    }
+  }
+
+  /**
+   * Rewrite the explicit provider list from the live catalog: the visible
+   * subset when a filter exists, otherwise the OpenAI-compatible models.
+   */
+  async function syncProviderModels() {
+    const visible = config.modelFilter.length > 0
+      ? catalog.models.filter((model) => config.modelFilter.includes(model.id))
+      : catalog.models.filter((model) => openAiCompatible(model))
+    if (visible.length === 0) throw new Error('nothing to sync: the catalog is empty')
+    const value = toProviderModels(visible)
+    let lastError = null
+    for (const ns of ['llm-pi-ai', 'include:llm-pi-ai']) {
+      try {
+        await mutateSettings(ns, [{ op: 'set', path: ['providers', config.providerId, 'models'], value }])
+        await refreshDrift()
+        return { synced: visible.length, drift: catalog.drift ?? null }
+      } catch (error) {
+        lastError = error
+      }
+    }
+    // No writable row yet: declare it once, then report the restart hint.
+    try {
+      const written = await ensureProfileRow(value)
+      await refreshDrift()
+      return { synced: visible.length, drift: catalog.drift ?? null, profilePatch: written.file, restartRequired: true }
+    } catch {
+      throw lastError
+    }
+  }
+
   async function appendNewModelsToProvider() {
     if (typeof describeSettings !== 'function') return
     const entries = await describeSettings()
@@ -811,6 +946,7 @@ export function createRouter({
       catalog.removedIds = []
     }
     catalog.ids = nextIds
+    void refreshDrift()
     if (config.catalogSync && catalog.newIds.length > 0 && typeof mutateSettings === 'function') {
       try {
         await appendNewModelsToProvider()
@@ -845,6 +981,7 @@ export function createRouter({
     refreshCatalog,
     refreshReport,
     applyModelFilter,
+    syncProviderModels,
     /** Switch the active account explicitly (console / API). */
     async switchAccount(accountId) {
       if (accountId === null || accountId === 'auto') {
@@ -863,6 +1000,31 @@ export function createRouter({
       touchAccounts()
       return { accountId, reason: 'manual' }
     },
+    /**
+     * Remove one account immediately: drop it from the saved config, forget its
+     * runtime bookkeeping and release the pin when it was the active one. The
+     * credential itself stays in the DSH store so re-adding the same keyRef works.
+     */
+    async removeAccount(accountId) {
+      if (typeof accountId !== 'string' || accountId === '') throw new Error('accountId is required')
+      if (!config.accounts.some((account) => account.id === accountId)) {
+        throw new Error(`unknown account: ${accountId}`)
+      }
+      const remaining = config.accounts.filter((account) => account.id !== accountId)
+      delete book.entries[accountId]
+      delete quota[accountId]
+      if (activeId === accountId) {
+        activeId = null
+        mirroredAccount = null
+        if (accountState?.state) accountState.state.activeId = null
+      }
+      await this.applyConfig({ accounts: remaining })
+      return {
+        removed: accountId,
+        remaining: remaining.map((account) => account.id),
+      }
+    },
+
     /** Store one account key through the credential service. */
     async setAccountKey(accountId, key) {
       if (!credentials || typeof credentials.set !== 'function') throw new Error('credential service unavailable')
@@ -918,6 +1080,10 @@ export function createRouter({
       conflictPackages = Array.isArray(packages) ? packages : []
       if (typeof checkedAt === 'number') conflictCheckedAt = checkedAt
     },
+    setRoutesProvider(next) {
+      getRoutes = typeof next === 'function' ? next : null
+      routesCache = { at: 0, value: null }
+    },
     setDiagnostics(next) {
       diagnostics = { ...diagnostics, ...next }
     },
@@ -964,6 +1130,7 @@ export function createRouter({
         version: PLUGIN_VERSION,
         wiring: { ...wiring },
         diagnostics,
+        routes: routesSnapshot(),
         now,
       })
     },
@@ -1216,6 +1383,31 @@ export function apply(ctx, rawConfig) {
           }
         }, { prepend: true })
         router.setWiring({ stream: true })
+      try {
+        router.setRoutesProvider(() => {
+          const providers = typeof llmRuntime?.listProviders === 'function' ? (llmRuntime.listProviders() ?? []) : []
+          const list = providers
+            .filter((provider) => provider && typeof provider.id === 'string')
+            .map((provider) => ({
+              id: provider.id,
+              name: typeof provider.name === 'string' ? provider.name : provider.id,
+            }))
+          const models = []
+          for (const provider of list) {
+            try {
+              const entries = typeof llmRuntime?.listModels === 'function' ? (llmRuntime.listModels(provider.id) ?? []) : []
+              for (const entry of entries) {
+                if (entry && typeof entry.id === 'string') {
+                  models.push({ provider: provider.id, id: entry.id, name: typeof entry.name === 'string' ? entry.name : entry.id })
+                }
+              }
+            } catch { /* one broken provider must not hide the rest */ }
+          }
+          return { providers: list, models }
+        })
+      } catch (error) {
+        warn(`route directory unavailable: ${textOf(error)}`)
+      }
       } catch (error) {
         warn(`llm/stream hook unavailable: ${textOf(error)}`)
         router.note(error)
@@ -1250,6 +1442,8 @@ export function apply(ctx, rawConfig) {
           actions: async (body) => {
             const action = typeof body?.action === 'string' ? body.action : ''
             if (action === 'switch') return router.switchAccount(body.accountId ?? null)
+            if (action === 'remove-account') return router.removeAccount(body.accountId)
+            if (action === 'sync-models') return router.syncProviderModels()
             if (action === 'set-key') return router.setAccountKey(body.accountId, body.key)
             if (action === 'refresh-usage') {
               await router.refreshUsage(null)

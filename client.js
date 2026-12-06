@@ -180,6 +180,9 @@ window.__ModuleLoader__.load({
         modelAll: 'All',
         modelNone: 'None',
         modelApply: 'Apply visibility', applying: 'Applying…', applied: 'Applied',
+        recentRequests: 'Recent requests', cost: 'Cost', time: 'When',
+        modelDrift: 'Picker vs catalog', missing: 'missing', extra: 'extra',
+        syncModels: 'Sync list', driftNone: 'in sync',
         keyReady: 'Key stored — paste a new one to replace it.',
         keyMissing: 'No key yet — paste it and hit Save key.',
         keyStored: 'configured · paste to replace',
@@ -200,7 +203,7 @@ window.__ModuleLoader__.load({
         ready: 'ready', exhausted: 'spent', 'auth-blocked': 'blocked', throttled: 'throttled', 'no-key': 'no key',
         refreshUsage: 'Refresh quota', refreshCatalog: 'Refresh catalog', addAccount: 'Add account',
         checkedAgo: 'checked',
-        saveKey: 'Save key', keyHint: 'Stored in the DSH credential service; never shown again.',        overview: 'Overview', requests: 'Decisions', rotations: 'Rotations', creates: 'New routes', keeps: 'Reused',
+        saveKey: 'Save key', keyHint: 'Stored in the DSH credential service; never shown again.', overview: 'Overview', requests: 'Decisions', rotations: 'Rotations', creates: 'New routes', keeps: 'Reused',
         keyRefLabel: 'Credential ref', apiKeyLabel: 'API key',
         conflicts: 'Coexisting plugins', conflictWarn: 'Another OpenCode plugin is installed. Routing stays observe-only until it is removed or coexistence is allowed.',
         wiringFailed: 'Host hooks did not all register, so routing is not active. Check the DSH log for "opencode-cache-router".',
@@ -246,6 +249,9 @@ window.__ModuleLoader__.load({
         modelAll: '全选',
         modelNone: '全不选',
         modelApply: '应用可见性', applying: '应用中…', applied: '已生效',
+        recentRequests: '最近请求', cost: '费用', time: '时间',
+        modelDrift: '选择器 vs 目录', missing: '缺少', extra: '多出',
+        syncModels: '同步列表', driftNone: '一致',
         keyReady: '已配置密钥 · 输入新密钥可替换',
         keyMissing: '尚未配置密钥 · 粘贴后点保存密钥',
         keyStored: '已配置 · 输入新值可替换',
@@ -513,6 +519,19 @@ window.__ModuleLoader__.load({
         if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
         return value.toFixed(0)
       },
+      countdown(target, from = Date.now()) {
+        // The usage API reports ISO strings; accept both shapes.
+        const at = typeof target === 'number' ? target : Date.parse(String(target ?? ''))
+        if (!Number.isFinite(at)) return ''
+        const ms = at - from
+        if (ms <= 0) return ''
+        const minutes = Math.floor(ms / 60000)
+        const hours = Math.floor(minutes / 60)
+        const days = Math.floor(hours / 24)
+        if (days > 0) return `${days}d ${hours % 24}h`
+        if (hours > 0) return `${hours}h ${minutes % 60}m`
+        return `${Math.max(1, minutes)}m`
+      },
       usd(value) {
         if (typeof value !== 'number' || !Number.isFinite(value)) return '—'
         if (value === 0) return '$0'
@@ -542,8 +561,8 @@ window.__ModuleLoader__.load({
 
     function toneOfPct(pct) {
       if (typeof pct !== 'number' || !Number.isFinite(pct)) return ''
-      if (pct >= 100) return 'err'
-      if (pct >= 90) return 'warn'
+      if (pct >= 95) return 'err'
+      if (pct >= 80) return 'warn'
       return ''
     }
 
@@ -746,12 +765,16 @@ window.__ModuleLoader__.load({
       ])
     }
 
-    function QuotaBar({ key, label, pct, kind }) {
+    function QuotaBar({ key, label, pct, kind, resetsAt }) {
       const color = quotaColor(kind, pct)
       const width = typeof pct === 'number' && Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0
+      const reset = fmt.countdown(resetsAt)
       return h('div', { key }, [
         h('div', { key: 'top', style: { ...S.qTop, justifyContent: 'flex-start', gap: '8px' } }, [
-          h('span', { key: 'l', style: { flex: '1 1 auto' } }, label),
+          h('span', { key: 'l', style: { flex: '1 1 auto' } }, [
+            label,
+            reset === '' ? null : h('span', { key: 'c', style: { ...S.hint, marginLeft: '6px', fontVariantNumeric: 'tabular-nums' } }, reset),
+          ]),
           h('span', { key: 'v', style: { color, fontVariantNumeric: 'tabular-nums' } }, fmt.pct(pct)),
         ]),
         h('div', { key: 'track', style: S.track }, h('div', {
@@ -883,17 +906,26 @@ window.__ModuleLoader__.load({
           return table[FIELD_ALIASES[key] ?? key] ?? ''
         }
 
-        // Latest measured output speed across sessions, for the header pill.
-        let latestTps = null
-        let latestAt = -1
+        // Token-weighted decode speed, robust against batched tiny replies.
+        const pillSamples = []
         for (const session of sessions) {
           for (const sample of session.samples ?? []) {
-            if (typeof sample.throughputTps === 'number' && (sample.at ?? 0) > latestAt) {
-              latestAt = sample.at ?? 0
-              latestTps = sample.throughputTps
-            }
+            if (typeof sample.throughputTps !== 'number' || sample.throughputTps <= 0) continue
+            if ((sample.outputTokens ?? 0) < 8) continue
+            pillSamples.push({ at: sample.at ?? 0, tps: sample.throughputTps, out: sample.outputTokens })
           }
         }
+        pillSamples.sort((x, y) => y.at - x.at)
+        const pillTokens = pillSamples.slice(0, 10)
+        let pillOut = 0
+        let pillSeconds = 0
+        for (const entry of pillTokens) {
+          pillOut += entry.out
+          pillSeconds += entry.out / entry.tps
+        }
+        const latestTps = pillOut > 0 && pillSeconds > 0
+          ? Math.round((pillOut / pillSeconds) * 10) / 10
+          : null
         const patchDraft = (patch) => setDraft({ ...form, ...patch })
         const updateAccount = (index, patch) => setDraft({
           ...form,
@@ -1069,9 +1101,9 @@ window.__ModuleLoader__.load({
             ]),
           ]),
           h('div', { key: 'q', style: S.quotas }, [
-            QuotaBar({ key: 'r', label: t('rolling'), pct: account.usage?.rolling?.pct, kind: 'rolling' }),
-            QuotaBar({ key: 'w', label: t('weekly'), pct: account.usage?.weekly?.pct, kind: 'weekly' }),
-            QuotaBar({ key: 'm', label: t('monthly'), pct: account.usage?.monthly?.pct, kind: 'monthly' }),
+            QuotaBar({ key: 'r', label: t('rolling'), pct: account.usage?.rolling?.pct, kind: 'rolling', resetsAt: account.usage?.rolling?.resetsAt }),
+            QuotaBar({ key: 'w', label: t('weekly'), pct: account.usage?.weekly?.pct, kind: 'weekly', resetsAt: account.usage?.weekly?.resetsAt }),
+            QuotaBar({ key: 'm', label: t('monthly'), pct: account.usage?.monthly?.pct, kind: 'monthly', resetsAt: account.usage?.monthly?.resetsAt }),
           ]),
         ]))
 
@@ -1152,6 +1184,31 @@ window.__ModuleLoader__.load({
               rows: sessionRows,
             }),
         }))
+
+        // recent requests with per-call cost
+        const recentSamples = sessions
+          .flatMap((session) => (session.samples ?? []).map((sample) => ({ ...sample, account: session.account, sessionId: session.id })))
+          .sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+          .slice(0, 10)
+        if (recentSamples.length > 0) {
+          blocks.push(Card({
+            key: 'recent',
+            title: `${t('recentRequests')}`,
+            sub: String(recentSamples.length),
+            children: Table({
+              head: [t('time'), t('account'), t('model'), t('tokens'), t('hit'), t('tps'), t('cost')],
+              rows: recentSamples.map((sample) => h('tr', { key: `${sample.sessionId}:${sample.at}` }, [
+                h('td', { key: 'w', style: { ...S.td, color: T.muted } }, fmt.ago(sample.at, now)),
+                h('td', { key: 'a', style: S.td }, h('span', { style: S.mono }, sample.account ?? '—')),
+                h('td', { key: 'm', style: S.td }, h('span', { style: S.mono }, sample.model ?? '—')),
+                h('td', { key: 'k', style: S.td }, `${fmt.int(sample.inputTokens ?? 0)} / ${fmt.int(sample.cacheReadTokens ?? 0)} / ${fmt.int(sample.outputTokens ?? 0)}`),
+                h('td', { key: 'h', style: S.td }, fmt.pct(sample.hitPct)),
+                h('td', { key: 't', style: { ...S.td, color: T.muted } }, fmt.tps(sample.throughputTps)),
+                h('td', { key: 'c', style: S.td }, fmt.usd(sample.costUsd)),
+              ])),
+            }),
+          }))
+        }
 
         // measured usage
         const cost = data.cost
@@ -1258,7 +1315,14 @@ window.__ModuleLoader__.load({
                 key: keyInputs[account.id],
               }).then(() => setKeyInputs({ ...keyInputs, [account.id]: '' })),
             }),
-            Btn({ key: 'rm', label: t('remove'), variant: 'ghost', onClick: () => removeAccount(index) }),
+            Btn({
+              key: 'rm',
+              label: t('remove'),
+              variant: 'ghost',
+              onClick: () => {
+                void statusStore.act({ action: 'remove-account', accountId: account.id }).then(() => setDraft(null))
+              },
+            }),
           ]),
         ]))
 
@@ -1518,6 +1582,28 @@ window.__ModuleLoader__.load({
                   }),
                 ])
                 : null,
+              (function driftLine() {
+                const drift = data.catalog?.drift
+                if (!drift) return null
+                const parts = []
+                if (drift.explicit) {
+                  parts.push(`${drift.provider ?? 0} / ${drift.catalog ?? 0}`)
+                  if ((drift.missing ?? []).length > 0) parts.push(`${t('missing')} ${drift.missing.length}`)
+                  if ((drift.extra ?? []).length > 0) parts.push(`${t('extra')} ${drift.extra.length}`)
+                } else {
+                  parts.push(t('driftNone'))
+                }
+                return h('div', { key: 'drift', style: { ...S.hint, display: 'flex', alignItems: 'center', gap: '8px', margin: '2px 0 6px', flexWrap: 'wrap' } }, [
+                  h('span', { key: 't' }, `${t('modelDrift')} · ${parts.join(' · ')}`),
+                  drift.explicit && ((drift.missing ?? []).length > 0 || (drift.extra ?? []).length > 0)
+                    ? Btn({
+                      key: 'sync',
+                      label: t('syncModels'),
+                      onClick: () => void statusStore.act({ action: 'sync-models' }),
+                    })
+                    : null,
+                ])
+              })(),
               h('div', { key: 'hint', style: S.hint }, t('modelHint')),
               h('div', { key: 'search', style: { margin: '8px 0 6px' } }, TextInput({
                 value: modelSearch,
