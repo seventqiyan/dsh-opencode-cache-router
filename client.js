@@ -62,16 +62,16 @@ window.__ModuleLoader__.load({
         padding: '18px 20px', display: 'flex', flexDirection: 'column', gap: '14px',
       },
       tabs: {
-        display: 'inline-flex', gap: '2px', padding: '3px', borderRadius: '10px',
-        background: T.layer2, border: `1px solid ${T.border}`, alignSelf: 'flex-start',
+        display: 'flex', gap: '2px', padding: '3px', borderRadius: '10px', width: '100%',
+        boxSizing: 'border-box', background: T.layer2, border: `1px solid ${T.border}`,
       },
       tab: {
-        height: '30px', minWidth: '74px', padding: '0 12px', borderRadius: '8px', border: '0',
+        flex: '1 1 0', minWidth: 0, height: '30px', padding: '0 8px', borderRadius: '8px', border: '0',
         background: 'transparent', color: T.muted, fontSize: '12.5px', fontFamily: 'inherit',
         cursor: 'pointer', whiteSpace: 'nowrap', textAlign: 'center',
       },
       tabActive: {
-        height: '30px', minWidth: '74px', padding: '0 12px', borderRadius: '8px', border: '0',
+        flex: '1 1 0', minWidth: 0, height: '30px', padding: '0 8px', borderRadius: '8px', border: '0',
         background: T.layer1, color: T.text, fontSize: '12.5px', fontWeight: 600, fontFamily: 'inherit',
         cursor: 'pointer', whiteSpace: 'nowrap', textAlign: 'center', boxShadow: '0 1px 2px rgba(0,0,0,.08)',
       },
