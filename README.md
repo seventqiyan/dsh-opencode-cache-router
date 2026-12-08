@@ -50,6 +50,7 @@
 - 单个模型在某个号上连续 5xx，会把这**一个模型**在该号上隔离，不影响同号的其他模型；
 - 会话中途换号时，把你配置的**备用 provider/模型**接上，而不是直接把错误抛给用户；
 - 活动账号的密钥会被镜像进 provider 的凭据引用，**换号不需要重启 DSH**；
+- 辅助调用（`/compact`、自动评审、摘要）同样复用会话路由并写入 `x-opencode-session`，不会在网关侧报 `MissingSessionID`；
 - 失败只记录**错误码**（`invalid-key` / `not-subscribed` / `quota` / `rate-limit`），由界面按语言翻译，不再把中文文案写进状态。
 
 ---
@@ -105,10 +106,10 @@ reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
-或用 release 里打出的 `dsh-opencode-cache-router-0.6.16.tgz` 离线安装：
+或用 release 里打出的 `dsh-opencode-cache-router-0.6.17.tgz` 离线安装：
 
 ```sh
-dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.16.tgz
+dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.17.tgz
 ```
 
 也可以在 DSH 里 **插件 → 添加插件** 填入上述路径，启用后刷新页面。
@@ -248,4 +249,4 @@ client.js             浏览器端设置分区、账号卡与额度卡
 
 ### 版本
 
-当前版本 **0.6.16**。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `pnpm pack` → 打 tag 并附 tgz 到 GitHub Release。
+当前版本 **0.6.17**。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `pnpm pack` → 打 tag 并附 tgz 到 GitHub Release。

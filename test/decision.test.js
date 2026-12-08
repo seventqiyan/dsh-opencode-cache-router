@@ -39,8 +39,14 @@ test('non-target providers are passed through untouched', () => {
   assert.equal(result.reason, REASONS.NOT_TARGET)
 })
 
-test('auxiliary calls are never rewritten', () => {
+test('auxiliary calls reuse the Session route so they carry the header', () => {
   const result = run({ purpose: 'auto-review' })
+  assert.equal(result.action, ACTIONS.KEEP)
+  assert.equal(result.reason, REASONS.AUX_CALL)
+})
+
+test('an auxiliary call without a Session id is passed through', () => {
+  const result = run({ purpose: 'auto-review', sessionId: null, headerValue: null })
   assert.equal(result.action, ACTIONS.PASS)
   assert.equal(result.reason, REASONS.AUX_CALL)
 })

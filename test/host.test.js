@@ -109,12 +109,29 @@ test('rotation waits for two counted cold turns', async (t) => {
   assert.notEqual(afterSecondCold.routeId, before)
 })
 
-test('auxiliary calls keep the Host header untouched', async (t) => {
-  const { router } = await harness(t)
-  const headers = headersFor('session-4')
-  const entry = router.handleHeaders({ provider: 'opencode-go', sessionId: 'session-4', purpose: 'auto-review' }, headers)
+test('auxiliary calls carry the routing header even when the Host sent none', async (t) => {
+  const { router, store } = await harness(t)
+  const headers = new Headers()
+  const entry = router.handleHeaders({ provider: 'opencode-go', sessionId: 'session-compact', purpose: 'compaction' }, headers)
   assert.equal(entry.reason, 'aux-call')
-  assert.equal(headers.get(HEADER), 'session-4')
+  assert.equal(entry.action, 'create')
+  const routeId = store.get('session-compact')?.routeId
+  assert.ok(routeId)
+  assert.equal(headers.get(HEADER), routeId)
+
+  const second = router.handleHeaders({ provider: 'opencode-go', sessionId: 'session-compact', purpose: 'compaction' }, headers)
+  assert.equal(second.action, 'keep')
+  assert.equal(second.reason, 'aux-call')
+  assert.equal(headers.get(HEADER), routeId, 'an auxiliary call must reuse the route, not rotate it')
+})
+
+test('an auxiliary call without a Session id stays header-less and passes', async (t) => {
+  const { router } = await harness(t)
+  const headers = new Headers()
+  const entry = router.handleHeaders({ provider: 'opencode-go', purpose: 'compaction' }, headers)
+  assert.equal(entry.action, 'pass')
+  assert.equal(entry.reason, 'aux-call')
+  assert.equal(headers.get(HEADER), null)
 })
 
 test('non-target providers keep their header untouched', async (t) => {
