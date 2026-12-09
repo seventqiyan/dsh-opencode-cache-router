@@ -40,7 +40,7 @@ import { fetchUsage, isExhausted, maxUsedPct, resetAt } from './lib/usage.js'
 /** The relay routing header this plugin owns. */
 export const HEADER = 'x-opencode-session'
 /** Package version stamped into the status document. */
-export const PLUGIN_VERSION = '0.6.17'
+export const PLUGIN_VERSION = '0.6.18'
 /** Status endpoint the Settings page reads. */
 export const STATUS_PATH = '/opencode-cache-router/status'
 /**
@@ -123,6 +123,12 @@ export function createRouter({
   getRoutes = null,
   warn = () => {},
 }) {
+  // A plugin may activate before the credentials service is registered (or be
+  // hot-reloaded with a fresh context). Read the service on every use so a
+  // late-registered service is picked up without a full restart.
+  const credentialServiceNow = typeof credentials === 'function'
+    ? credentials
+    : () => credentials
   let config = initialConfig
   let raw = rawConfig && typeof rawConfig === 'object' ? { ...rawConfig } : {}
   const startedAt = now()
@@ -173,11 +179,12 @@ export function createRouter({
   }
 
   async function keyOf(accountId) {
-    if (!credentials || typeof credentials.resolve !== 'function') return null
+    const service = credentialServiceNow()
+    if (!service || typeof service.resolve !== 'function') return null
     const account = config.accounts.find((entry) => entry.id === accountId)
     if (!account) return null
     try {
-      const resolved = await credentials.resolve(account.keyRef)
+      const resolved = await service.resolve(account.keyRef)
       return typeof resolved?.value === 'string' && resolved.value !== '' ? resolved.value : null
     } catch (error) {
       warn(`credential ${account.keyRef} could not be resolved: ${textOf(error)}`)
@@ -194,6 +201,8 @@ export function createRouter({
     if (mirroredAccount === accountId && mirroredRef === ref) return true
     const key = await keyOf(accountId)
     if (key === null) return false
+    const service = credentialServiceNow()
+    if (!service || typeof service.set !== 'function') return false
     if (key === mirroredKey && mirroredRef === ref) {
       // Same key already written: no need to touch the store, but the active
       // account still moves (two accounts can legitimately share a key).
@@ -203,7 +212,7 @@ export function createRouter({
       return true
     }
     try {
-      await credentials.set(ref, key)
+      await service.set(ref, key)
       mirroredKey = key
       mirroredRef = ref
       mirroredAccount = accountId
@@ -1046,11 +1055,12 @@ export function createRouter({
 
     /** Store one account key through the credential service. */
     async setAccountKey(accountId, key) {
-      if (!credentials || typeof credentials.set !== 'function') throw new Error('credential service unavailable')
+      const service = credentialServiceNow()
+    if (!service || typeof service.set !== 'function') throw new Error('credential service unavailable')
       const account = config.accounts.find((entry) => entry.id === accountId)
       if (!account) throw new Error(`unknown account: ${accountId}`)
       if (typeof key !== 'string' || key.length < 8) throw new Error('key is too short')
-      await credentials.set(account.keyRef, key)
+      await service.set(account.keyRef, key)
       mirroredAccount = null
       await refreshUsage([accountId])
       return { accountId, stored: true }
@@ -1232,6 +1242,17 @@ export function apply(ctx, rawConfig) {
   const accountState = createAccountState({ path: accountPath, accounts: config.accounts, warn })
 
   const credentials = typeof ctx.get === 'function' ? ctx.get('credentials') : null
+  /**
+   * The credentials service may not be resolvable at activation time; read it
+   * again on demand so a hot-reloaded plugin is not stuck with a null service.
+   */
+  const credentialsNow = () => {
+    try {
+      return typeof ctx.get === 'function' ? ctx.get('credentials') : null
+    } catch {
+      return null
+    }
+  }
   let llmRuntime = null
 
   // Services may not be resolvable during activation; resolve lazily per write.
@@ -1316,11 +1337,11 @@ export function apply(ctx, rawConfig) {
   }
 
   const router = createRouter({
+    credentials: credentialsNow,
     config,
     rawConfig: mergedRaw,
     store,
     accountState,
-    credentials,
     persistConfig,
     llmStream: (options) => llmRuntime.stream(options),
     mutateSettings: (ns, ops) => {
@@ -1506,6 +1527,31 @@ export function apply(ctx, rawConfig) {
                   keys: entry.value && typeof entry.value === 'object' ? Object.keys(entry.value) : [],
                 })),
               }
+            }
+            if (action === 'credentials-check') {
+              const service = credentialsNow()
+              const out = {
+                serviceAtLoad: credentials === null ? 'null' : typeof credentials === 'function' ? 'lazy' : typeof credentials.resolve,
+                serviceNow: service === null ? 'null' : typeof service.resolve,
+                accounts: [],
+              }
+              if (service && typeof service.resolve === 'function') {
+                for (const account of config.accounts) {
+                  try {
+                    const hit = await service.resolve(account.keyRef)
+                    out.accounts.push({
+                      id: account.id,
+                      ref: account.keyRef,
+                      resolved: typeof hit?.value === 'string' && hit.value !== '',
+                      valueLength: typeof hit?.value === 'string' ? hit.value.length : 0,
+                      source: hit?.source ?? null,
+                    })
+                  } catch (error) {
+                    out.accounts.push({ id: account.id, ref: account.keyRef, error: String(error?.message ?? error) })
+                  }
+                }
+              }
+              return out
             }
             if (action === 'probe') {
               await router.refreshUsage([body.accountId])

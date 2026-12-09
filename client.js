@@ -215,7 +215,7 @@ window.__ModuleLoader__.load({
         keyReadyShort: 'Key stored', keyMissingShort: 'No key', keyUnknown: 'Checking…',
         unsaved: 'unsaved', newAccountHint: 'Save the account to fetch its quota.',
         refreshNow: 'Refresh now', catalogUpdated: 'catalog updated', useThisAccount: 'Use', switchTo: 'Switch',
-        unsavedChanges: 'Unsaved changes — press Save to apply.',
+        unsavedChanges: 'Unsaved changes — press Save to apply.', usageFailed: 'Quota read failed',
         updateAvailable: 'New version', updateView: 'View release', updateCopy: 'Copy install command', updateCopied: 'Copied', updateLater: 'Later',
         errInvalidKey: 'API key is invalid or revoked', errNotSubscribed: 'This account has no OpenCode Go subscription',
         errAuth: 'Authentication failed', errQuota: 'Quota exhausted', errRateLimit: 'Rate limited',
@@ -300,7 +300,7 @@ window.__ModuleLoader__.load({
         keyReadyShort: '已配置密钥', keyMissingShort: '未配置密钥', keyUnknown: '检测中…',
         unsaved: '未保存', newAccountHint: '保存后会读取该账号的额度。',
         refreshNow: '立即刷新', catalogUpdated: '目录更新于', useThisAccount: '用此号', switchTo: '切到此号',
-        unsavedChanges: '有未保存的修改，点「保存」后生效。',
+        unsavedChanges: '有未保存的修改，点「保存」后生效。', usageFailed: '额度读取失败',
         updateAvailable: '有新版本', updateView: '查看更新', updateCopy: '复制安装命令', updateCopied: '已复制', updateLater: '以后再说',
         errInvalidKey: '密钥无效或已被撤销', errNotSubscribed: '该账号未订阅 OpenCode Go',
         errAuth: '认证失败', errQuota: '额度耗尽', errRateLimit: '触发限流',
@@ -1013,6 +1013,7 @@ window.__ModuleLoader__.load({
         id, label: strOrNull(account.label) || id, plan: strOrNull(account.plan) ?? 'go',
         enabled: account.enabled !== false, state: strOrNull(account.state) ?? 'ready',
         keyConfigured: typeof account.keyConfigured === 'boolean' ? account.keyConfigured : null,
+        usageError: strOrNull(account.usageError),
         usedPct: numOrNull(account.usedPct), checkedAt: numOrNull(account.checkedAt),
         usage: safeUsage(account.usage), alert: safeAlert(account.alert),
         errorCode: strOrNull(account.errorCode), lastError: strOrNull(account.lastError),
@@ -1482,6 +1483,10 @@ window.__ModuleLoader__.load({
             status && (status.errorCode || status.lastError)
               ? h('div', { key: 'err', style: { fontSize: '11.5px', color: status.errorCode ? T.warn : T.muted } },
                 errorText(t, status.errorCode) || String(status.lastError ?? ''))
+              : null,
+            status?.usageError && !status.usage
+              ? h('div', { key: 'qerr', style: { fontSize: '11.5px', color: T.warn } },
+                t('usageFailed') + ' · ' + status.usageError)
               : null,
             status
               ? h('div', { key: 'q', style: { ...S.quotas, gap: '10px' } }, [

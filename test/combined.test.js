@@ -544,3 +544,34 @@ test('handleHeaders accepts a plain object as well as a Headers instance', async
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })
+
+test('a credentials service registered after activation is picked up on demand', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cache-router-lazy-cred-'))
+  const store = createState({ path: join(dir, 'state.json'), maxSessions: 4 })
+  let service = null
+  let seenKey = null
+  try {
+    const router = createRouter({
+      config: normalizeConfig({ accounts: ACCOUNTS }),
+      store,
+      credentials: () => service,
+      usageFetcher: async ({ key }) => { seenKey = key; return { usage: { rolling: { percent: 10 } } } },
+      llmStream: () => (async function* () {})(),
+      now: () => NOW,
+    })
+    // Before the service exists there is no key and no refresh.
+    await assert.rejects(router.setAccountKey('main', 'sk-late-0123456789abcdef'))
+    service = {
+      async resolve(ref) { return { value: 'sk-late-' + ref, source: 'test' } },
+      async set() {},
+    }
+    // The same router must start resolving without being recreated.
+    await router.setAccountKey('main', 'sk-late-0123456789abcdef')
+    await router.refreshUsage(['main'])
+    assert.equal(seenKey, 'sk-late-K1')
+    assert.equal(router.status().accounts[0].keyConfigured, true)
+  } finally {
+    await store.dispose()
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
+  }
+})
