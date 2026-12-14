@@ -118,9 +118,18 @@ dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.1
 
 | 项 | 要求 |
 |---|---|
-| DSH | `>=0.2.1-rc.5 <0.3.0`（开发与验证使用 `0.2.2-rc.5`） |
-| Node | ≥ 20 |
+| DSH | `>=0.2.1-rc.5 <0.4.0`，同时支持 0.2.2 与 0.3.0 两条线 |
+| Node | ≥ 20；DSH 0.3.0 宿主自身要求 Node 24.22.3+ |
 | 必需服务 | `llm`、`webServer`、`credentials`、`settings`（桌面版均自带） |
+
+### 0.3.0 兼容说明
+
+DSH 0.3.0 把 Cordis 升到 4.x、客户端升到 React 19，并调整了会话与模型目录接口。逐项核对如下：
+
+- **没有直接 import 任何 `@deepseek-ai/*` 包**，只用 `llm` / `webServer` / `credentials` / `settings` 四个服务，所以 Cordis 升级不影响它；
+- 客户端只从共享模块表 `require('react')`，且没有使用 React 19 移除的 API（`ReactDOM.render`、`findDOMNode`、字符串 ref、函数组件的 `defaultProps` 等），可以直接运行在 React 19 上；
+- 四个服务全部「用时再取 + try/catch」，Cordis 4 统一服务访问错误后也不会让插件挂掉；
+- `engines.dsh` 已放宽到 `<0.4.0`。旧版写的是 `<0.3.0`，这个范围**排他**，DSH 会在安装/激活阶段直接拒绝该插件，代码一行都不会执行——这就是 0.3.0 上「插件不兼容」的真因。
 
 ---
 

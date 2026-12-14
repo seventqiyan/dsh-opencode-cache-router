@@ -65,3 +65,16 @@
 - 连带发现：目录还没拉到时点「应用可见性」，`clean` 为空 → 走成「清空覆盖」，选择器反而变成全量；改为此时直接报错。
 - 补测：86 个用例（新增档位映射、镜像引用、空目录守卫、首轮 header 归类）。
 - 用户要求把选择器里的 `opencode-go` 改成 `OPENCODE-GO路由`：根因是**用户层 patch 的 `config` 整块替换、不深合并**，bundle 里的 `displayName` 被换掉，选择器回退成原始 id。现在 profile 行、`ensureProfileRow`、bundle patch 三处都写 `displayName`，否则插件下次重写行时又会被抹掉。
+
+## 阶段 11：适配 DSH 0.3.0（引擎范围是不兼容的真因）
+
+- 现象：用户升级 DSH 0.3.0 后插件被判不兼容，从 GitHub 拉最新版也没用。
+- 根因：`engines.dsh` 写的是 `>=0.2.1-rc.5 <0.3.0`。这个范围**排他**，0.3.0 落在外面，DSH 在安装/激活阶段就直接拒绝，插件代码一行都没执行到。版本号再新也没用，因为卡在元数据而不是代码。
+- 对照官方升级指南（`docs/upgrade-guide/`，从 v0.2.2-rc.5 起逐版本走到 v0.3.0-alpha.1），核对本插件实际触及的接缝：
+  - **Cordis 4.0.0-rc.12**（Loader/Include API、统一服务访问错误、`ctx.emit()` 聚合抛错、HMR 只读已求值模块）→ 插件不 import 任何 `@deepseek-ai/*` 包，四个服务都是用时再取 + try/catch。
+  - **客户端 React 18 → 19**（`react-19-client-runtime`）→ 只从共享模块表 `require('react')`，未使用被移除的 API。
+  - **pi-ai 1.8 / 1.9 目录变更** → `opencode-go` 移除了 `kimi-k2.7-code`、`hy3`、`hy4-preview`，显式 `models` 条目会失去目录默认值；插件的可见性写入自带 `api`、`baseURL`、`reasoningEfforts`，且按真实目录 id 过滤，消失的 id 自然丢弃。
+  - **`models` Remote namespace / Session 数据与投影拆分 / agent-loop 工厂方法移除** → 均未使用。
+- 改动：`engines.dsh` 放宽为 `>=0.2.1-rc.5 <0.4.0`，版本提到 0.7.0，README 增加「0.3.0 兼容说明」。
+- 与上游的关系：0.6.18 已经修过「credentials 按需解析」，本次不再重复实现，直接以上游实现为准。
+- 未能验证的部分：本机装的是 0.2.2-rc.5，没有真实 0.3.0 宿主可跑；结论来自静态核对官方升级指南与代码接缝，首次在 0.3.0 上加载时应重点看 `/status` 的 `wiring` 与设置分区是否正常。
