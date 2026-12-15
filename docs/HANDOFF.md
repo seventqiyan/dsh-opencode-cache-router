@@ -4,7 +4,7 @@
 
 | 项 | 要求 |
 |---|---|
-| DSH | `>=0.2.1-rc.5 <0.3.0`（开发与验证使用 `0.2.2-rc.5`） |
+| DSH | `^0.3.0-rc.2`（0.3.0-rc.2 起；0.2.x 不再支持） |
 | Node | ≥ 20（仓库自带脚本用 `node:test`，实测 Node 24） |
 | 必需服务 | `llm`、`webServer`、`credentials`、`settings`（桌面版均自带） |
 | provider | `llm-pi-ai` 的 `opencode-go` 路由（插件 bundle patch 已声明；写模型可见性时可能需在 profile 用户层补一行） |

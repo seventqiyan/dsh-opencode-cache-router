@@ -121,6 +121,20 @@ test('failure classification maps codes, statuses and messages', () => {
   assert.equal(switchable(FAILURE.SERVER), false)
 })
 
+test('request-level failures are neither account nor model faults', () => {
+  // DSH 0.3.0 reports an oversized prompt as CONTEXT_WINDOW_EXCEEDED (HTTP 413).
+  const overflow = classifyFailure({ code: 'CONTEXT_WINDOW_EXCEEDED', status: 413, message: 'context length exceeded' })
+  assert.equal(overflow.kind, FAILURE.REQUEST)
+  assert.equal(overflow.retryable, false)
+  assert.equal(switchable(FAILURE.REQUEST), false)
+  assert.equal(classifyFailure({ status: 413 }).kind, FAILURE.REQUEST)
+  assert.equal(classifyFailure({ status: 400, message: 'invalid request' }).kind, FAILURE.REQUEST)
+  assert.equal(classifyFailure({ status: 422, message: 'unprocessable' }).kind, FAILURE.REQUEST)
+  assert.equal(classifyFailure(new Error('context length exceeded')).kind, FAILURE.REQUEST)
+  // A 400 naming an invalid key is still an auth failure.
+  assert.equal(classifyFailure({ status: 400, message: 'invalid api key' }).kind, FAILURE.AUTH)
+})
+
 test('prefixChange detects rewrites, compaction and plain growth', () => {
   const base = fingerprint({ system: 'sys', messages: [{ role: 'user', content: 'hi' }] })
   assert.equal(prefixChange(null, base), null)
@@ -260,6 +274,41 @@ test('a quota failure on the active account retries on the other one', async (t)
   await store.dispose()
 })
 
+
+test('a context overflow is not retried and does not quarantine the model', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'cache-router-context-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const store = createState({ path: join(dir, 'state.json'), maxSessions: 20 })
+  let retries = 0
+  const router = createRouter({
+    config: normalizeConfig({ accounts: ACCOUNTS, decisionDedupeMs: 0, minRotationGapMs: 0, cacheTtlMs: 0 }),
+    store,
+    credentials: { async resolve(ref) { return { value: `key-for-${ref}`, source: 'test' } }, async set() {} },
+    usageFetcher: async () => ({ error: 'offline', at: NOW }),
+    llmStream: () => {
+      retries += 1
+      return (async function* () {})()
+    },
+    now: () => NOW,
+  })
+  const overflow = async function* () {
+    const error = new Error('context length exceeded')
+    error.code = 'CONTEXT_WINDOW_EXCEEDED'
+    error.status = 413
+    throw error
+  }
+  await assert.rejects(async () => {
+    for await (const chunk of router.handleStream({ provider: 'opencode-go', model: 'deepseek-v4.1-flash', sessionId: 'session-big' }, () => overflow())) {
+      void chunk
+    }
+  })
+  assert.equal(retries, 0, 'another account would get the same context error')
+  assert.equal(router.getActiveId(), 'main')
+  const main = router.status().accounts.find((account) => account.id === 'main')
+  assert.deepEqual(main.quarantinedModels, [], 'the model must stay usable for shorter prompts')
+  assert.equal(main.state, 'ready')
+  await store.dispose()
+})
 
 test('quota pressure above the soft limit moves selection to the idle account', () => {
   const book = createBook(ACCOUNTS)

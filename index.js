@@ -40,7 +40,7 @@ import { fetchUsage, isExhausted, maxUsedPct, resetAt } from './lib/usage.js'
 /** The relay routing header this plugin owns. */
 export const HEADER = 'x-opencode-session'
 /** Package version stamped into the status document. */
-export const PLUGIN_VERSION = '0.6.18'
+export const PLUGIN_VERSION = '0.7.0'
 /** Status endpoint the Settings page reads. */
 export const STATUS_PATH = '/opencode-cache-router/status'
 /**
@@ -573,8 +573,12 @@ export function createRouter({
           const failure = classifyFailure(error)
           if (!sawChunk) recordFailure(current, failure, options.model)
           pending.delete(sessionKey)
+          // A request-level refusal (context overflow, invalid request) is not
+          // an account problem: switching accounts would repeat the same error,
+          // and DSH 0.3.0 handles context overflow itself (compaction/retry).
           const canRetry = !sawChunk
             && failure.kind !== FAILURE.UNKNOWN
+            && failure.kind !== FAILURE.REQUEST
             && attempts + 1 < config.maxStreamAttempts
             && typeof llmStream === 'function'
           if (!canRetry) throw error

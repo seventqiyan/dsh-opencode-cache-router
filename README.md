@@ -106,10 +106,10 @@ reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
-或用 release 里打出的 `dsh-opencode-cache-router-0.6.18.tgz` 离线安装：
+或用 release 里打出的 `dsh-opencode-cache-router-0.7.0.tgz` 离线安装：
 
 ```sh
-dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.18.tgz
+dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.7.0.tgz
 ```
 
 也可以在 DSH 里 **插件 → 添加插件** 填入上述路径，启用后刷新页面。
@@ -118,8 +118,8 @@ dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.1
 
 | 项 | 要求 |
 |---|---|
-| DSH | `>=0.2.1-rc.5 <0.3.0`（开发与验证使用 `0.2.2-rc.5`） |
-| Node | ≥ 20 |
+| DSH | `^0.3.0-rc.2`（0.3.0-rc.2 起；0.2.x 不再支持） |
+| Node | ≥ 24.22.3（DSH 0.3.0 的最低要求；Windows 另支持 26.13.1+） |
 | 必需服务 | `llm`、`webServer`、`credentials`、`settings`（桌面版均自带） |
 
 ---
@@ -192,7 +192,8 @@ dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.1
 - **凭据服务迟到**：插件在激活时若凭据服务尚未注册，会在每次读写密钥时重新获取，热重载后无需重启即可恢复；
 - **网络超时**：`/usage`、官方 CSV、模型目录、更新检查都有显式超时；
 - **有界内存**：会话数、每会话样本数、账号历史点、热路由池都有上限；
-- 核心逻辑是纯函数，115 个单元测试 + 模拟网关端到端验收覆盖。
+- **0.3.0 上下文溢出语义**：`CONTEXT_WINDOW_EXCEEDED` / 413 / 其余 4xx 归为请求级失败——不换号重试、不隔离模型，交给 DSH 0.3.0 的自动溢出恢复与压缩处理；
+- 核心逻辑是纯函数，120 个单元测试 + 模拟网关端到端验收覆盖。
 
 ---
 
@@ -212,7 +213,7 @@ dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.6.1
 无运行时依赖，只 import Node 内置模块和 DSH 自身提供的库。
 
 ```sh
-node --test                                        # 115 个单元测试
+node --test                                        # 120 个单元测试
 npm run check                                      # node --check 全部入口
 node scripts/live-check.mjs --mock                 # 离线端到端（内置假网关）
 node scripts/live-check.mjs --key-file <path>      # 真实网关四轮缓存验收
@@ -250,4 +251,4 @@ client.js             浏览器端设置分区、账号卡与额度卡
 
 ### 版本
 
-当前版本 **0.6.18**。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `pnpm pack` → 打 tag 并附 tgz 到 GitHub Release。
+当前版本 **0.7.0**（DSH 0.3.0-rc.2 起）。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `pnpm pack` → 打 tag 并附 tgz 到 GitHub Release。
