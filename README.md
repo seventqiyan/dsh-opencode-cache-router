@@ -106,10 +106,10 @@ reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
-或用 release 里打出的 `dsh-opencode-cache-router-0.7.0.tgz` 离线安装：
+或用 release 里打出的 `dsh-opencode-cache-router-0.7.1.tgz` 离线安装：
 
 ```sh
-dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.7.0.tgz
+dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.7.1.tgz
 ```
 
 也可以在 DSH 里 **插件 → 添加插件** 填入上述路径，启用后刷新页面。
@@ -121,6 +121,16 @@ dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.7.0
 | DSH | `^0.3.0-rc.2`（0.3.0-rc.2 起；0.2.x 不再支持） |
 | Node | ≥ 24.22.3（DSH 0.3.0 的最低要求；Windows 另支持 26.13.1+） |
 | 必需服务 | `llm`、`webServer`、`credentials`、`settings`（桌面版均自带） |
+
+### 0.3.0 兼容说明
+
+DSH 0.3.0 把 Cordis 升到 4.x、客户端升到 React 19，并调整了会话与模型目录接口。逐项核对如下：
+
+- **没有直接 import 任何 `@deepseek-ai/*` 包**，只用 `llm` / `webServer` / `credentials` / `settings` 四个服务，所以 Cordis 升级不影响它；
+- 客户端只从共享模块表 `require('react')`，且没有使用 React 19 移除的 API（`ReactDOM.render`、`findDOMNode`、字符串 ref、函数组件的 `defaultProps` 等），可以直接运行在 React 19 上；
+- 四个服务全部「用时再取 + try/catch」，Cordis 4 统一服务访问错误后也不会让插件挂掉；
+- `engines.dsh` 已改为 `^0.3.0-rc.2`：只支持 0.3.0-rc.2 及以上，0.2.x 不再兼容。旧版写的是 `<0.3.0`，这个范围**排他**，DSH 会在安装/激活阶段直接拒绝该插件，代码一行都不会执行——这就是 0.3.0 上「插件不兼容」的真因；
+- 0.3.0 把 HTTP 413 归为 `CONTEXT_WINDOW_EXCEEDED` 并自行做溢出恢复；插件侧同步把上下文溢出与其余 4xx 归为**请求级失败**：不换号重试、不隔离模型，把处理权交回 DSH，避免一次超长请求把模型在账号上误封 30 分钟。
 
 ---
 
@@ -251,4 +261,4 @@ client.js             浏览器端设置分区、账号卡与额度卡
 
 ### 版本
 
-当前版本 **0.7.0**（DSH 0.3.0-rc.2 起）。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `pnpm pack` → 打 tag 并附 tgz 到 GitHub Release。
+当前版本 **0.7.1**（DSH 0.3.0-rc.2 起）。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `pnpm pack` → 打 tag 并附 tgz 到 GitHub Release。

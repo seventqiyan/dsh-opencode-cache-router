@@ -12,8 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # DSH 0.3.0 requires Node >= 24.22.3 (or 26.13.1+); test the supported runtimes.
-        node: ['24', '26']
+        # The plugin targets `engines.node: >=20`; 24 is what it is developed on.
+        node: ['20', '22', '24']
 
     steps:
       - uses: actions/checkout@v4
