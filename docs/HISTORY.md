@@ -95,3 +95,12 @@
 - 验证：`/status` 从 401 → 200；`wiring` 三项全 true；121 个用例通过（新增 auth 策略用例）。
 - 另一个独立问题：凭证库里两把 key 打网关 `/models` 都是 401，导致 `catalog=0`、模型可见性列表为空；需要用新签发的 key 重新填。
 - 未验证：真实浏览器里的面板渲染（本机无浏览器控制工具），刷新页面后应恢复。
+
+## 阶段 14：新模型看不到——目录请求带失效 key 返 401
+
+- 现象：DeepSeek 12/14 新模型在插件的模型可见性列表里看不到。
+- 网关目录里确认到两个事实：`deepseek-v4.1-flash` 的显示名已改成 **DeepSeek V4.1 Flash 1214**；并新增了 **`deepseek-v4.1-flash-fast`（DeepSeek V4.1 Flash 1214 Fast）**。
+- 根因：`/models` 是公开接口（匿名 200），但 `fetchCatalog` 会带上当前账号 key。凭证库里两把 key 已失效，带 key 请求返回 401 → 整个目录为空 → 插件里什么都看不到，不只是新模型。
+- 修复：`fetchCatalog` 在带 key 收到 401/403 时自动退回匿名重试（不带 if-none-match），目录不再受失效凭证影响。
+- 验证：`catalog` 从 0 恢复到 32 个可用模型，`deepseek-v4.1-flash-fast` 在列表中；122 个用例通过。
+- 注意：模型选择器只显示 `modelFilter` 里勾选的模型。当前 filter 是 `deepseek-v4-pro, deepseek-v4.1-flash`，新模型需要在「模型可见性」里勾选后点「应用可见性」才会出现在选择器里。

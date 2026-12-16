@@ -624,3 +624,30 @@ test('a credentials service registered after activation is picked up on demand',
     await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })
   }
 })
+
+test('a credential the gateway rejects falls back to the anonymous catalog', async () => {
+  const calls = []
+  const result = await fetchCatalog({
+    baseURL: 'https://gateway.invalid/v1',
+    key: 'sk-stale',
+    etag: 'W/1',
+    fetchImpl: async (_url, init) => {
+      calls.push(init.headers)
+      if (init.headers.authorization) return new Response('unauthorized', { status: 401 })
+      return new Response(JSON.stringify({
+        data: [{
+          id: 'deepseek-v4.1-flash-fast',
+          name: 'DeepSeek V4.1 Flash 1214 Fast',
+          type: 'chat',
+          capabilities: { tools: { supported: true } },
+        }],
+      }), { status: 200, headers: { etag: 'W/2' } })
+    },
+  })
+  assert.equal(calls.length, 2)
+  assert.equal(calls[0].authorization, 'Bearer sk-stale')
+  assert.equal(calls[1].authorization, undefined)
+  assert.equal(calls[1]['if-none-match'], undefined)
+  assert.equal(result.error, undefined)
+  assert.ok(result.models.some((model) => model.id === 'deepseek-v4.1-flash-fast'))
+})
