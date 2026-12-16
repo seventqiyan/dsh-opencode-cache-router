@@ -119,3 +119,9 @@
 - 修 README / HANDOFF 里遗留的旧版本引用：离线包名 `0.7.1.tgz` → `0.7.5.tgz`、当前版本 `0.7.1` → `0.7.5`、用例数 `120`/`85` → `122`、发版命令 `pnpm pack` → `npm pack`。
 - 更新两条已过时的「已知限制」：`/status` 不再是"无鉴权"（本机回环匿名、网络请求需浏览器凭证）；插件已向 awesome-dsh-plugin 投稿（PR #23600），不再是"不在插件市场收录"。
 - 0.7.5 本身没有功能改动，只是把文档与版本号对齐，并让 Release 附件与 README 一致。
+
+## 阶段 17：修掉剩余的两处旧版本引用（0.7.6）
+
+- HANDOFF 里 `Node ≥ 20` 与 `engines.node ≥ 24.22.3` 不一致，改为与 package.json 对齐；离线安装示例里的 `0.3.0.tgz` 改为当前版本。
+- README 安装示例的 tgz 名同步到当前版本，并注明 `releases/latest/download/dsh-opencode-cache-router.tgz` 是稳定链接；发版流程补上「另传一份不带版本号的 tgz」这一步。
+- 这两处属于 0.7.5 发版时漏改的文档，0.7.6 一并修正。

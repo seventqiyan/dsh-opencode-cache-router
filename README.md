@@ -106,10 +106,10 @@ reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
-或用 release 里打出的 `dsh-opencode-cache-router-0.7.5.tgz` 离线安装：
+或用 release 里打出的 `dsh-opencode-cache-router-0.7.6.tgz` 离线安装（固定链接 `releases/latest/download/dsh-opencode-cache-router.tgz` 始终指向最新版）：
 
 ```sh
-dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.7.5.tgz
+dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.7.6.tgz
 ```
 
 也可以在 DSH 里 **插件 → 添加插件** 填入上述路径，启用后刷新页面。
@@ -261,5 +261,6 @@ client.js             浏览器端设置分区、账号卡与额度卡
 
 ### 版本
 
-当前版本 **0.7.5**（DSH 0.3.0-rc.2 起）。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `npm pack` → 打 tag 并附 tgz 到 GitHub Release。
+当前版本 **0.7.6**（DSH 0.3.0-rc.2 起）。发版流程：`package.json` / `PLUGIN_VERSION` / README 版本号同步 bump → `node --test` → `npm pack` → 打 tag 并附 tgz 到 GitHub Release（另上传一份不带版本号的 `dsh-opencode-cache-router.tgz`，供 `latest/download/` 固定链接使用）。
+
 

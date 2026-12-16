@@ -5,7 +5,7 @@
 | 项 | 要求 |
 |---|---|
 | DSH | `^0.3.0-rc.2`（0.3.0-rc.2 起；0.2.x 不再支持） |
-| Node | ≥ 20（仓库自带脚本用 `node:test`，实测 Node 24） |
+| Node | ≥ 24.22.3（DSH 0.3.0 的最低要求，实测 Node 24） |
 | 必需服务 | `llm`、`webServer`、`credentials`、`settings`（桌面版均自带） |
 | provider | `llm-pi-ai` 的 `opencode-go` 路由（插件 bundle patch 已声明；写模型可见性时可能需在 profile 用户层补一行） |
 
@@ -13,9 +13,9 @@
 
 ```powershell
 # 从 tgz（离线，推荐）
-dsh plugin --profile <profile> add D:\path\dsh-opencode-cache-router-0.3.0.tgz
+dsh plugin --profile <profile> add D:\path\dsh-opencode-cache-router-0.7.6.tgz
 # 或从源码目录
-dsh plugin --profile <profile> add D:\path\opencode-cache-router-project
+dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
 安装后重启 DSH；设置里出现「OpenCode 路由」，侧边栏出现图标与左下角额度卡。
@@ -69,4 +69,5 @@ node scripts/live-combined.mjs --key-file <path>  # 真实双账号 + 选号 + �
 - 并发会话无法各用一个账号（需自建 adapter，已否决）；
 - 官方 CSV 只覆盖已结算数据，当日延迟；
 - Free 通道不做（原因见 DETAIL）。
+
 
