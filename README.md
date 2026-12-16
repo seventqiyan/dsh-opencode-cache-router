@@ -106,10 +106,10 @@ reasoningEfforts: { off: none, high: high }   # 键只能是 DSH 认识的档位
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
 
-或用 release 里打出的 `dsh-opencode-cache-router-0.7.1.tgz` 离线安装：
+或用 release 里打出的 `dsh-opencode-cache-router-0.7.5.tgz` 离线安装：
 
 ```sh
-dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.7.1.tgz
+dsh plugin --profile <profile> add /绝对路径/dsh-opencode-cache-router-0.7.5.tgz
 ```
 
 也可以在 DSH 里 **插件 → 添加插件** 填入上述路径，启用后刷新页面。
@@ -203,7 +203,7 @@ DSH 0.3.0 把 Cordis 升到 4.x、客户端升到 React 19，并调整了会话�
 - **网络超时**：`/usage`、官方 CSV、模型目录、更新检查都有显式超时；
 - **有界内存**：会话数、每会话样本数、账号历史点、热路由池都有上限；
 - **0.3.0 上下文溢出语义**：`CONTEXT_WINDOW_EXCEEDED` / 413 / 其余 4xx 归为请求级失败——不换号重试、不隔离模型，交给 DSH 0.3.0 的自动溢出恢复与压缩处理；
-- 核心逻辑是纯函数，120 个单元测试 + 模拟网关端到端验收覆盖。
+- 核心逻辑是纯函数，122 个单元测试 + 模拟网关端到端验收覆盖。
 
 ---
 
@@ -212,8 +212,8 @@ DSH 0.3.0 把 Cordis 升到 4.x、客户端升到 React 19，并调整了会话�
 - 界面文案目前只有中/英两种；
 - 并发会话无法各自绑定一个账号（需要自建 adapter，成本高于收益，未做）；
 - 官方 CSV 只覆盖已结算数据，当天有延迟；
-- `/status` 无鉴权（本机进程可读，但不含密钥值）；
-- 未发布到 npm，也不在插件市场收录，分发以 GitHub / tgz 为准；
+- `/status` 本机回环匿名可读（不含密钥值）；来自网络的请求需要 DSH 的浏览器凭证；
+- 未发布到 npm；已向 awesome-dsh-plugin 投稿（PR #23600），分发以 GitHub / tgz 为准；
 - Free 通道不做——上游按账号/IP 判免费额度，插件层面无法端到端验证。
 
 ---
@@ -223,7 +223,7 @@ DSH 0.3.0 把 Cordis 升到 4.x、客户端升到 React 19，并调整了会话�
 无运行时依赖，只 import Node 内置模块和 DSH 自身提供的库。
 
 ```sh
-node --test                                        # 120 个单元测试
+node --test                                        # 122 个单元测试
 npm run check                                      # node --check 全部入口
 node scripts/live-check.mjs --mock                 # 离线端到端（内置假网关）
 node scripts/live-check.mjs --key-file <path>      # 真实网关四轮缓存验收
@@ -261,4 +261,5 @@ client.js             浏览器端设置分区、账号卡与额度卡
 
 ### 版本
 
-当前版本 **0.7.1**（DSH 0.3.0-rc.2 起）。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `pnpm pack` → 打 tag 并附 tgz 到 GitHub Release。
+当前版本 **0.7.5**（DSH 0.3.0-rc.2 起）。发版流程：`package.json` / `PLUGIN_VERSION` / README 资源名同步 bump → `node --test` → `npm pack` → 打 tag 并附 tgz 到 GitHub Release。
+

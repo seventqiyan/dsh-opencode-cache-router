@@ -29,7 +29,7 @@ dsh plugin --profile <profile> add D:\path\opencode-cache-router-project
 ## 4. 验证命令
 
 ```powershell
-node --test                       # 85 个用例
+node --test                       # 122 个用例
 npm run check                     # node --check 全部入口
 node scripts/live-check.mjs --mock            # 离线端到端（假网关）
 node scripts/live-check.mjs --key-file <path> # 真实网关四轮缓存验收
@@ -69,3 +69,4 @@ node scripts/live-combined.mjs --key-file <path>  # 真实双账号 + 选号 + �
 - 并发会话无法各用一个账号（需自建 adapter，已否决）；
 - 官方 CSV 只覆盖已结算数据，当日延迟；
 - Free 通道不做（原因见 DETAIL）。
+
