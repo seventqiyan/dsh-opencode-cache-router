@@ -104,3 +104,12 @@
 - 修复：`fetchCatalog` 在带 key 收到 401/403 时自动退回匿名重试（不带 if-none-match），目录不再受失效凭证影响。
 - 验证：`catalog` 从 0 恢复到 32 个可用模型，`deepseek-v4.1-flash-fast` 在列表中；122 个用例通过。
 - 注意：模型选择器只显示 `modelFilter` 里勾选的模型。当前 filter 是 `deepseek-v4-pro, deepseek-v4.1-flash`，新模型需要在「模型可见性」里勾选后点「应用可见性」才会出现在选择器里。
+
+## 阶段 15：模型可见性列表只显示 id，新模型"看不到"（0.7.4）
+
+- 现象：DeepSeek 12/14 模型（`deepseek-v4.1-flash` 显示名变成 "DeepSeek V4.1 Flash 1214"、新增 `deepseek-v4.1-flash-fast`）在「模型可见性」里看不到。
+- 事实核查：运行中插件 `catalog=32`，三条 deepseek 模型都在；`deepseek-v4.1-flash-fast` 也在。数据没问题。
+- 根因：面板的每一行只渲染 `model.id`，不渲染 `model.name`。所以新模型的显示名（含 1214）从未出现在界面上；`deepseek-v4.1-flash` 的 id 没变、显示名变了，看起来就像"还是旧模型"。
+- 修复：每行在 id 后补上显示名（与 id 不同才显示，带省略号和 title），搜索本来就能按名称匹配。
+- 顺带：`PLUGIN_VERSION` 常量停留在 0.7.1（与 package.json 不同步），改为 0.7.4；状态接口的版本号从此如实反映版本。
+- 使用提示：选择器只显示已勾选的模型；新模型要在面板里勾选并「应用可见性」后才会出现在模型选择器。

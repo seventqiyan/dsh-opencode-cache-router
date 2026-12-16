@@ -2042,7 +2042,18 @@ window.__ModuleLoader__.load({
                     checked: visible.has(model.id),
                     onChange: () => toggle(model.id),
                   }),
-                  h('span', { key: 'id', style: { ...S.mono, color: T.text, overflow: 'hidden', textOverflow: 'ellipsis' } }, model.id),
+                  h('span', { key: 'id', style: { ...S.mono, color: T.text, flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, model.id),
+                  // The gateway's display name carries the release date
+                  // ("DeepSeek V4.1 Flash 1214") and is often the only place a
+                  // new model is recognisable; showing only the id made it look
+                  // like the old model was still the newest one.
+                  model.name && model.name !== model.id
+                    ? h('span', {
+                      key: 'name',
+                      title: model.name,
+                      style: { ...S.hint, flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+                    }, model.name)
+                    : null,
                   h('span', { key: 'price', style: { ...S.hint, flex: 'none' } },
                     model.cost?.input != null ? `${model.cost.input}/${model.cost.output ?? '-'}` : ''),
                   h('span', { key: 'ctx', style: { ...S.hint, marginLeft: 'auto', flex: 'none' } },
