@@ -26,7 +26,7 @@ import { detectConflicts } from './lib/conflicts.js'
 import { estimateCost, priceOf, summarizeUsage } from './lib/cost.js'
 import { ACTIONS, classifyHeader, decide, lastHitPct } from './lib/decision.js'
 import { classifyFailure, FAILURE } from './lib/failover.js'
-import { createStatusHandler } from './lib/http.js'
+import { createStatusHandler, statusRouteAuth } from './lib/http.js'
 import { createMeter, newRouteId } from './lib/metrics.js'
 import { alertFor, appendUsagePoint, projectAll } from './lib/trend.js'
 import { installCommand, isNewer } from './lib/update.js'
@@ -1564,8 +1564,12 @@ export function apply(ctx, rawConfig) {
             throw new Error(`unknown action: ${action}`)
           },
         })
+        // DSH 0.3.0 gives every web route an authentication policy and defaults
+        // it to `required`; a route registered without one answers 401 to the
+        // local desktop shell. `statusRouteAuth` admits loopback anonymously as
+        // before 0.3.0 and keeps remote callers authenticated.
         effectCtx.effect(
-          () => webServer.register({ kind: 'exact', path: STATUS_PATH, handler }),
+          () => webServer.register({ kind: 'exact', path: STATUS_PATH, handler, auth: statusRouteAuth }),
           'opencode-cache-router: status route',
         )
         router.setWiring({ web: true })

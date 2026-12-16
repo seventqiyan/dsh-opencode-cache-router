@@ -120,3 +120,12 @@ test('a same-origin POST and a local POST without Origin both run', async () => 
   await handler(fakePostRequest({}), local)
   assert.equal(local.status, 200)
 })
+
+test('the status route admits loopback anonymously and keeps remote callers authenticated', async () => {
+  const { statusRouteAuth } = await import('../lib/http.js')
+  assert.equal(statusRouteAuth({ socket: { remoteAddress: '127.0.0.1' } }), 'anonymous')
+  assert.equal(statusRouteAuth({ socket: { remoteAddress: '::1' } }), 'anonymous')
+  assert.equal(statusRouteAuth({ socket: { remoteAddress: '::ffff:127.0.0.1' } }), 'anonymous')
+  assert.equal(statusRouteAuth({ socket: { remoteAddress: '192.168.1.20' } }), 'required')
+  assert.equal(statusRouteAuth({}), 'anonymous')
+})

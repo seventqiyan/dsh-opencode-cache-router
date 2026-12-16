@@ -86,3 +86,12 @@
 - 现在 `failover.js` 新增 `REQUEST` 分类：`CONTEXT_WINDOW_EXCEEDED`、`INVALID_REQUEST`、400/404/409/413/422、`payload/request/image too large` 等请求级失败不标记 retryable/switchable；`handleStream` 不换号重试；`recordFailure` 不隔离模型，错误直接交还 DSH 处理。
 - 保留 0.6.17 的辅助调用头修复与 0.7.0 的 0.3.0 兼容说明；`@deepseek-ai/dsh-llm-pi-ai/provider` 行迁移留待 0.3.0 宿主可用后实测再做。
 - 测试：120 项（新增上下文溢出分类、超长 prompt 不换号不隔离模型的回归用例）。
+
+## 阶段 13：0.3.0 的状态路由 401（web 路由默认要认证）
+
+- 现象：DSH 0.3.0-rc.2（12/14 构建）下，插件在插件管理器里 `enabled=true / fiberPhase=active`，但 UI 拉不到状态，看起来像「插件看不到」。
+- 根因不在插件代码本身：0.3.0 给每个 web 路由加了认证策略，**`auth` 缺省就是 `required`**。插件 `webServer.register` 时没声明 `auth`，于是 `/opencode-cache-router/status` 对本机桌面壳（页面走 dsh-app://，没有浏览器 cookie）一律返回 401。0.2.x 没有认证层，所以旧版照常工作。
+- 修复：`statusRouteAuth` 按连接来源判定——本机回环（`127.0.0.1` / `::1` / `::ffff:127.0.0.1`）与进程内调用放行匿名，其余来源仍要求认证；一并作为 `webServer.register({ ..., auth: statusRouteAuth })` 的字段。老版本 DSH 会忽略这个字段，无副作用。
+- 验证：`/status` 从 401 → 200；`wiring` 三项全 true；121 个用例通过（新增 auth 策略用例）。
+- 另一个独立问题：凭证库里两把 key 打网关 `/models` 都是 401，导致 `catalog=0`、模型可见性列表为空；需要用新签发的 key 重新填。
+- 未验证：真实浏览器里的面板渲染（本机无浏览器控制工具），刷新页面后应恢复。
