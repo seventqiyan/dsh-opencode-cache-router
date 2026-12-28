@@ -125,3 +125,17 @@
 - HANDOFF 里 `Node ≥ 20` 与 `engines.node ≥ 24.22.3` 不一致，改为与 package.json 对齐；离线安装示例里的 `0.3.0.tgz` 改为当前版本。
 - README 安装示例的 tgz 名同步到当前版本，并注明 `releases/latest/download/dsh-opencode-cache-router.tgz` 是稳定链接；发版流程补上「另传一份不带版本号的 tgz」这一步。
 - 这两处属于 0.7.5 发版时漏改的文档，0.7.6 一并修正。
+
+## 阶段 18：适配 DSH 0.4.0-rc.1（0.7.7）
+
+- 现象：DSH 升到 0.4.0-rc.1 后插件被判不兼容，`/status` 404。插件管理器返回 `incompatible-version`：`engines.dsh: ^0.3.0-rc.2` 不包含 0.4.0-rc.1。
+- 核对 0.3.0-rc.2 → 0.4.0-rc.1 的升级指南，逐项对照插件实际用到的接缝：
+  - `cordis-associate-colon`（关联服务键 `:`）：插件只用四个非关联服务键，不受影响。
+  - `cordis-event-options`（`ctx.on` 布尔 `prepend` 移除）：插件本来就传 `{ prepend: true }`。
+  - `cordis-std-timer`（timer → `std:timer`）：插件不注入 `timer`，不读 `ctx.timer`。
+  - `llm-type-map-declarations`（类型声明迁到 `@deepseek-ai/dsh-llm/types`）：插件不 import 任何 `@deepseek-ai/*` 包。
+  - `pi-ai-1-10` / `pi-ai-1-11` 目录移除部分 `opencode-go` 模型：显式 `models` 条目自带路由级 `api`/`baseURL` 与模型级 `reasoningEfforts`，仍可解析；消失的 id 随目录刷新自然消失。
+  - 其余（agent-loop、session 数据/投影、exec-host、workspace、forge、CUA 等）插件均未使用。
+  - 现场核对：`llm/stream`、`llm-pi-ai/request-headers`、`webServer`（`WebAuthenticationRule`）、`settings.prepareDocument`、客户端四个 slot（`settings.section`、`sidebar.panellist`、`sidebar.footer.action`、`main`）在 0.4.0-rc.1 中都在。
+- 改动：`engines.dsh` 放宽为 `^0.3.0-rc.2 || ^0.4.0-rc.1`（同时支持 0.3.x 与 0.4.x），版本提到 0.7.7，README 增加「0.4.0 兼容说明」。
+- 验证：重新加载插件后 `/status` 200、`wiring` 三项 true、模型目录正常；122 个用例通过。

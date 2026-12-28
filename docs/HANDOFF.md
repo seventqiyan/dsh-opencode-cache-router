@@ -4,7 +4,7 @@
 
 | 项 | 要求 |
 |---|---|
-| DSH | `^0.3.0-rc.2`（0.3.0-rc.2 起；0.2.x 不再支持） |
+| DSH | `^0.3.0-rc.2 \|\| ^0.4.0-rc.1`（0.3.0-rc.2 起；0.2.x 不再支持） |
 | Node | ≥ 24.22.3（DSH 0.3.0 的最低要求，实测 Node 24） |
 | 必需服务 | `llm`、`webServer`、`credentials`、`settings`（桌面版均自带） |
 | provider | `llm-pi-ai` 的 `opencode-go` 路由（插件 bundle patch 已声明；写模型可见性时可能需在 profile 用户层补一行） |
@@ -13,7 +13,7 @@
 
 ```powershell
 # 从 tgz（离线，推荐）
-dsh plugin --profile <profile> add D:\path\dsh-opencode-cache-router-0.7.6.tgz
+dsh plugin --profile <profile> add D:\path\dsh-opencode-cache-router-0.7.7.tgz
 # 或从源码目录
 dsh plugin --profile <profile> add https://github.com/seventqiyan/dsh-opencode-cache-router
 ```
